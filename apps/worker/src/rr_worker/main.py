@@ -23,12 +23,12 @@ from rr_db import jobs
 from rr_db.actions import expire_action
 from rr_db.engine import make_engine, make_sessionmaker, transaction
 from rr_db.models import Incident
+from rr_db.runner import Handler, poll_forever, run_one
 from rr_domain.ports import Clock, SystemClock, TelemetryPort
 from rr_telemetry.factory import telemetry_for
 from rr_worker.agent.adapters import Pricing, build_model
 from rr_worker.investigation import WorkerDeps, run_investigation
 from rr_worker.runbooks import FileRunbooks
-from rr_worker.runner import Handler, poll_forever, run_one
 
 
 async def run_expire(deps: WorkerDeps, job: jobs.ClaimedJob) -> None:

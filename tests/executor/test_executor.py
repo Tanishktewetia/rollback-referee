@@ -1,0 +1,168 @@
+"""The executor against the fake Run Admin: apply, stale, unknown, reconcile, retry."""
+
+from __future__ import annotations
+
+import pytest
+from sqlalchemy import select
+
+from rr_db.models import Action, AuditEvent, Incident, Job
+from rr_db.repositories import service_ref
+from rr_db.runner import run_one
+from rr_domain.ports import FakeClock, Operation, RunAdminTimeout
+from rr_executor.executor import ExecutorDeps, split
+from rr_executor.main import HANDLERS
+from rr_executor.run_admin import RunAdminFactory
+from rr_telemetry.fake_run_admin import FakeRunAdmin
+from rr_worker.investigation import WorkerDeps
+from tests.flows import approve, investigate, post_fixture_alert, proposal
+
+pytestmark = pytest.mark.integration
+
+
+async def _state(deps: WorkerDeps, action_id: object) -> tuple[Action, Incident, list[str]]:
+    async with deps.sessions() as s:
+        a = await s.get(Action, action_id)
+        assert a is not None
+        inc = await s.get(Incident, a.incident_id)
+        assert inc is not None
+        jobs = (await s.execute(select(Job.type).order_by(Job.created_at))).scalars().all()
+    return a, inc, list(jobs)
+
+
+def _fake(executor: ExecutorDeps, a: Action, inc: Incident) -> FakeRunAdmin:
+    factory = executor.run_admin
+    assert isinstance(factory, RunAdminFactory)
+    return factory._fakes[str(inc.id)]
+
+
+async def test_approved_rollback_is_applied_and_verified(
+    deps: WorkerDeps, executor: ExecutorDeps
+) -> None:
+    a = await proposal(deps, await investigate(deps, "revision_regression_01"))
+    await approve(deps, a)
+    assert await run_one(executor, HANDLERS)
+    a, inc, jobs = await _state(deps, a.id)
+    assert a.state == "APPLIED" and a.applied_at is not None and a.provider_operation
+    assert inc.state == "VERIFYING"
+    assert jobs[-1] == "verify"
+    fake = _fake(executor, a, inc)
+    async with deps.sessions() as s:
+        from rr_db.models import Service
+
+        svc = await s.get(Service, a.service_id)
+    snap = await fake.get_service(service_ref(svc))  # type: ignore[arg-type]
+    assert split(snap.traffic) == {"checkout-00041-kel": 100}
+    assert fake.calls[:2] == ["get_service", "update_traffic"]
+
+
+async def test_concurrent_deploy_makes_the_action_stale(
+    deps: WorkerDeps, executor: ExecutorDeps, clock: FakeClock
+) -> None:
+    a = await proposal(deps, await investigate(deps, "concurrent_change_01"))
+    clock.advance(minutes=3)  # past the bundle's deploy at +7
+    await approve(deps, a)
+    assert await run_one(executor, HANDLERS)
+    a, inc, _ = await _state(deps, a.id)
+    assert a.state == "STALE" and "service changed since the proposal" in (a.error or "")
+    assert inc.state == "ESCALATED"
+    assert "update_traffic" not in _fake(executor, a, inc).calls
+
+
+async def test_timeout_after_success_reconciles_to_applied(
+    deps: WorkerDeps, executor: ExecutorDeps, clock: FakeClock
+) -> None:
+    a = await proposal(deps, await investigate(deps, "concurrent_change_05"))
+    await approve(deps, a)
+    assert await run_one(executor, HANDLERS)
+    a, inc, jobs = await _state(deps, a.id)
+    assert a.state == "UNKNOWN" and jobs[-1] == "reconcile"
+    assert not await run_one(executor, HANDLERS)  # reconcile is scheduled 30 s out
+    clock.advance(seconds=30)
+    assert await run_one(executor, HANDLERS)
+    a, inc, jobs = await _state(deps, a.id)
+    assert a.state == "APPLIED" and not a.retried and inc.state == "VERIFYING"
+    assert _fake(executor, a, inc).calls.count("update_traffic") == 1  # never re-sent
+    assert jobs[-1] == "verify"
+
+
+async def test_timeout_before_success_retries_once(
+    deps: WorkerDeps, executor: ExecutorDeps, clock: FakeClock
+) -> None:
+    a = await proposal(deps, await investigate(deps, "revision_regression_01"))
+    await approve(deps, a)
+    async with deps.sessions() as s:
+        inc = await s.get(Incident, a.incident_id)
+        from rr_db.models import Service
+
+        svc = await s.get(Service, a.service_id)
+    assert inc is not None and svc is not None
+    fake = executor.run_admin(inc, svc)
+    assert isinstance(fake, FakeRunAdmin)
+    real = fake.update_traffic
+    calls = {"n": 0}
+
+    async def flaky(*args: object, **kw: object) -> Operation:
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RunAdminTimeout("connection reset before the write landed")
+        return await real(*args, **kw)  # type: ignore[arg-type]
+
+    fake.update_traffic = flaky  # type: ignore[method-assign]
+    assert await run_one(executor, HANDLERS)
+    clock.advance(seconds=30)
+    assert await run_one(executor, HANDLERS)
+    a, inc, _ = await _state(deps, a.id)
+    assert a.state == "APPLIED" and a.retried and calls["n"] == 2
+    async with deps.sessions() as s:
+        events = (await s.execute(select(AuditEvent.event_type))).scalars().all()
+    assert "execution_retried" in events
+
+
+async def test_failed_operation_escalates(deps: WorkerDeps, executor: ExecutorDeps) -> None:
+    a = await proposal(deps, await investigate(deps, "revision_regression_01"))
+    await approve(deps, a)
+    async with deps.sessions() as s:
+        inc = await s.get(Incident, a.incident_id)
+        from rr_db.models import Service
+
+        svc = await s.get(Service, a.service_id)
+    fake = executor.run_admin(inc, svc)  # type: ignore[arg-type]
+    assert isinstance(fake, FakeRunAdmin)
+
+    async def failing(name: str, timeout_s: float) -> Operation:
+        return Operation(name=name, done=True, error="revision checkout-00041-kel not ready")
+
+    real = fake.update_traffic
+
+    async def pending(*args: object, **kw: object) -> Operation:
+        op = await real(*args, **kw)  # type: ignore[arg-type]
+        return Operation(name=op.name, done=False)
+
+    fake.update_traffic = pending  # type: ignore[method-assign]
+    fake.wait_operation = failing  # type: ignore[method-assign]
+    assert await run_one(executor, HANDLERS)
+    a, inc, _ = await _state(deps, a.id)
+    assert a.state == "FAILED" and "not ready" in (a.error or "")
+    assert inc.state == "ESCALATED"
+
+
+async def test_alert_closing_before_approval_stales_the_proposal(deps: WorkerDeps) -> None:
+    inc = await investigate(deps, "concurrent_change_03")
+    a = await proposal(deps, inc)
+    await post_fixture_alert(deps, "concurrent_change_03", message_id="close", state="closed")
+    a, inc, jobs = await _state(deps, a.id)
+    assert a.state == "STALE" and a.error == "alert closed before approval"
+    assert inc.state == "VERIFYING" and jobs[-1] == "verify"
+
+
+async def test_approved_but_incident_moved_on_is_not_executed(
+    deps: WorkerDeps, executor: ExecutorDeps
+) -> None:
+    inc = await investigate(deps, "revision_regression_01")
+    a = await proposal(deps, inc)
+    await approve(deps, a)
+    await post_fixture_alert(deps, "revision_regression_01", message_id="close", state="closed")
+    assert await run_one(executor, HANDLERS)
+    a, inc, _ = await _state(deps, a.id)
+    assert a.state == "STALE" and "incident moved to VERIFYING" in (a.error or "")
+    assert inc.state == "VERIFYING"  # verification settles it, not the executor

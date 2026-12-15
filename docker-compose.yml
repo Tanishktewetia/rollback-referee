@@ -75,6 +75,21 @@ services:
     ports:
       - "8001:8080"
 
+  executor:
+    <<: *python
+    image: rollback-referee/executor
+    build:
+      context: .
+      args: { PACKAGE: rr-executor }
+    command: ["uvicorn", "--factory", "rr_executor.main:app", "--host", "0.0.0.0", "--port", "8080"]
+    environment:
+      <<: *env
+      FAKE_RUN_ADMIN_STATE: /var/lib/rr/fake-run-admin
+    volumes:
+      - fakeadmin:/var/lib/rr
+    ports:
+      - "8002:8080"
+
   payments-stub:
     image: rollback-referee/payments-stub
     build:
@@ -104,3 +119,4 @@ services:
 
 volumes:
   pgdata:
+  fakeadmin:

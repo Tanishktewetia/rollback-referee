@@ -4,10 +4,10 @@ import pytest
 from sqlalchemy import select
 
 from rr_db.models import Action, AuditEvent, Evidence, Incident, Investigation, Job
+from rr_db.runner import run_one
 from rr_domain.ports import FakeClock
 from rr_worker.investigation import WorkerDeps
 from rr_worker.main import HANDLERS
-from rr_worker.runner import run_one
 from tests.flows import post_fixture_alert
 
 pytestmark = pytest.mark.integration

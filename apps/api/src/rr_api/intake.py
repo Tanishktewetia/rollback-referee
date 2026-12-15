@@ -24,11 +24,11 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from rr_db import jobs
-from rr_db.models import AlertEvent, Incident
-from rr_db.repositories import audit, find_service, transition_incident
+from rr_db.models import Action, AlertEvent, Incident
+from rr_db.repositories import audit, find_service, transition_action, transition_incident
 from rr_domain.sanitize import sanitize
 from rr_domain.schemas import MonitoringAlert, PubSubPush
-from rr_domain.states import IncidentState
+from rr_domain.states import ActionState, IncidentState
 
 PROVIDER = "cloud_monitoring"
 
@@ -247,6 +247,29 @@ async def _on_close(
     state = IncidentState(live.state)
     # The alert closing is a signal to check, never proof of recovery.
     if state in (IncidentState.AWAITING_APPROVAL, IncidentState.ESCALATED):
+        # A proposal still waiting for a human is moot once the alert clears: verify
+        # instead of rolling back something that may have recovered on its own.
+        pending = (
+            (
+                await session.execute(
+                    select(Action.id).where(
+                        Action.incident_id == live.id, Action.state == ActionState.PROPOSED.value
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        for action_id in pending:
+            await transition_action(
+                session,
+                action_id,
+                expected=ActionState.PROPOSED,
+                new=ActionState.STALE,
+                now=now,
+                error="alert closed before approval",
+            )
+            details.setdefault("stale_actions", []).append(str(action_id))
         await transition_incident(
             session, live.id, expected=state, new=IncidentState.VERIFYING, now=now
         )

@@ -14,10 +14,10 @@ from rr_api.auth import mint_dev_token
 from rr_api.main import create_app
 from rr_db.engine import transaction
 from rr_db.models import Action, AuditEvent, Decision, Incident, Investigation, Job, Operator
+from rr_db.runner import run_one
 from rr_domain.ports import FakeClock
 from rr_worker.investigation import WorkerDeps
 from rr_worker.main import HANDLERS
-from rr_worker.runner import run_one
 from tests.flows import post_fixture_alert
 
 pytestmark = pytest.mark.integration
