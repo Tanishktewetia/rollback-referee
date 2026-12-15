@@ -1,29 +1,39 @@
 {
-  "model_id": "gemini-3.5-flash-lite",
+  "model_id": "gpt-5.6-sol",
   "prompt_version": "investigator_v1",
-  "text": "{\n \"outcome\": \"likely_cause\",\n \"hypotheses\": [\n  {\n   \"cause\": \"revision_regression\",\n   \"statement\": \"Revision checkout-00222-ojg has a 14.29% error rate during the incident window, whereas checkout-00221-bkv has 0.0%, indicating a revision-specific regression.\",\n   \"supporting_evidence_ids\": [\n    \"ev-revision_metrics-3\",\n    \"ev-cross_revision_errors-1\",\n    \"ev-error_group-1\",\n    \"ev-probe_results-2\"\n   ],\n   \"contradicting_evidence_ids\": [],\n   \"confidence\": \"high\"\n  },\n  {\n   \"cause\": \"shared_dependency\",\n   \"statement\": \"Errors are isolated to checkout-00222-ojg while checkout-00221-bkv is healthy, making a shared dependency less likely.\",\n   \"supporting_evidence_ids\": [],\n   \"contradicting_evidence_ids\": [\n    \"ev-cross_revision_errors-1\"\n   ],\n   \"confidence\": \"low\"\n  }\n ],\n \"missing_information\": [],\n \"recommended_next_step\": \"Shift traffic back to checkout-00221-bkv and confirm recovery.\",\n \"suspect_revision\": \"checkout-00222-ojg\"\n}",
+  "text": "{\"outcome\":\"insufficient_evidence\",\"hypotheses\":[{\"cause\":\"revision_regression\",\"statement\":\"checkout-00222-ojg fails while checkout-00221-bkv remains healthy, but missing revision history prevents confirming which revision is newest.\",\"supporting_evidence_ids\":[\"ev-revision_metrics-2\",\"ev-revision_metrics-3\",\"ev-cross_revision_errors-1\",\"ev-probe_results-1\",\"ev-probe_results-2\"],\"contradicting_evidence_ids\":[\"ev-deploy_timing-1\",\"ev-telemetry_gap-1\"],\"confidence\":\"medium\"},{\"cause\":\"shared_dependency\",\"statement\":\"Redis timeout errors suggest a dependency issue, but failures are isolated to checkout-00222-ojg while checkout-00221-bkv remains healthy.\",\"supporting_evidence_ids\":[\"ev-error_group-1\"],\"contradicting_evidence_ids\":[\"ev-cross_revision_errors-1\",\"ev-revision_metrics-2\",\"ev-probe_results-1\"],\"confidence\":\"low\"}],\"missing_information\":[\"revision_history: run admin read failed: deadline exceeded (injected)\"],\"recommended_next_step\":\"Restore revision-history access, then verify creation order, image and environment changes, and traffic-shift timing for checkout-00222-ojg.\",\"suspect_revision\":\"checkout-00222-ojg\"}",
   "repair_text": null,
+  "hard_reasons": [
+    "telemetry_read_failed",
+    "no_previous_revision"
+  ],
   "tool_calls": [
     {
       "name": "get_revision_history",
       "args": {
-        "lookback": "1h"
+        "lookback": "6h"
       }
     }
   ],
   "pricing_usd_per_m": {
-    "input": 0.3,
-    "output": 2.5
+    "gpt-5.6-luna": [
+      0.2,
+      1.2
+    ],
+    "gpt-5.6-sol": [
+      null,
+      null
+    ]
   },
   "usage": {
-    "input_tokens": 6363,
-    "output_tokens": 354,
-    "cost_usd": 0.002794
+    "input_tokens": 5508,
+    "output_tokens": 1025,
+    "cost_usd": 0.0
   },
   "live_result": {
     "source": "model",
     "validation_errors": [],
     "model_error": null,
-    "latency_ms": 2658
+    "latency_ms": 15957
   }
 }

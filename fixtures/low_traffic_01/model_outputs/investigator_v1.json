@@ -1,24 +1,39 @@
 {
-  "model_id": "gemini-3.5-flash-lite",
+  "model_id": "gpt-5.6-sol",
   "prompt_version": "investigator_v1",
-  "text": "{\n \"outcome\": \"likely_cause\",\n \"hypotheses\": [\n  {\n   \"cause\": \"revision_regression\",\n   \"statement\": \"New revision checkout-00073-ozi introduced a bug (IndexError: list index out of range) causing a 19.98% error rate during the incident, while previous revision checkout-00072-kwt remained at 0.0% error rate.\",\n   \"supporting_evidence_ids\": [\n    \"ev-revision_metrics-3\",\n    \"ev-cross_revision_errors-1\",\n    \"ev-error_group-1\",\n    \"ev-probe_results-1\"\n   ],\n   \"contradicting_evidence_ids\": [],\n   \"confidence\": \"high\"\n  },\n  {\n   \"cause\": \"shared_dependency\",\n   \"statement\": \"Errors might be caused by an external shared dependency failure, but errors are not on every serving revision.\",\n   \"supporting_evidence_ids\": [],\n   \"contradicting_evidence_ids\": [\n    \"ev-cross_revision_errors-1\"\n   ],\n   \"confidence\": \"low\"\n  }\n ],\n \"missing_information\": [],\n \"recommended_next_step\": \"Shift traffic back to checkout-00072-kwt and confirm recovery.\",\n \"suspect_revision\": \"checkout-00073-ozi\"\n}",
-  "repair_text": "{\n \"outcome\": \"likely_cause\",\n \"hypotheses\": [\n  {\n   \"cause\": \"revision_regression\",\n   \"statement\": \"New revision checkout-00073-ozi caused a 19.98% error rate with IndexError, while revision checkout-00072-kwt remained at 0.0% error rate.\",\n   \"supporting_evidence_ids\": [\n    \"ev-revision_metrics-3\",\n    \"ev-cross_revision_errors-1\",\n    \"ev-error_group-1\",\n    \"ev-probe_results-1\"\n   ],\n   \"contradicting_evidence_ids\": [],\n   \"confidence\": \"high\"\n  },\n  {\n   \"cause\": \"shared_dependency\",\n   \"statement\": \"Errors might be due to a shared dependency, but errors are not present on every serving revision.\",\n   \"supporting_evidence_ids\": [],\n   \"contradicting_evidence_ids\": [\n    \"ev-cross_revision_errors-1\"\n   ],\n   \"confidence\": \"low\"\n  }\n ],\n \"missing_information\": [],\n \"recommended_next_step\": \"Shift traffic back to checkout-00072-kwt and confirm recovery.\",\n \"suspect_revision\": \"checkout-00073-ozi\"\n}",
-  "tool_calls": [],
+  "text": "{\"outcome\":\"likely_cause\",\"hypotheses\":[{\"cause\":\"revision_regression\",\"statement\":\"checkout-00073-ozi alone had a 19.98% error rate; failures began with the traffic shift, and its probe failed all 11 runs with the same IndexError.\",\"supporting_evidence_ids\":[\"ev-revision_metrics-3\",\"ev-cross_revision_errors-1\",\"ev-deploy_timing-1\",\"ev-error_group-1\",\"ev-probe_results-1\"],\"contradicting_evidence_ids\":[\"ev-revision_metrics-2\"],\"confidence\":\"high\"},{\"cause\":\"shared_dependency\",\"statement\":\"A shared carrier-data failure could explain carriers=[], but errors did not rise on every serving revision and checkout-00072-kwt had a 0.0% incident error rate.\",\"supporting_evidence_ids\":[\"ev-error_group-1\"],\"contradicting_evidence_ids\":[\"ev-cross_revision_errors-1\",\"ev-revision_metrics-2\"],\"confidence\":\"low\"}],\"missing_information\":[\"checkout-00072-kwt served only 36 requests in the incident window, fewer than 50; a higher-volume control sample or successful incident probe is missing.\"],\"recommended_next_step\":\"Validate checkout-00072-kwt with a synthetic probe and more control traffic, then inspect the checkout-00073-ozi change around shipping.py:73 and the empty carrier list.\",\"suspect_revision\":\"checkout-00073-ozi\"}",
+  "repair_text": null,
+  "hard_reasons": [
+    "previous_revision_low_sample"
+  ],
+  "tool_calls": [
+    {
+      "name": "get_probe_results",
+      "args": {
+        "target_revision": "checkout-00072-kwt",
+        "window": "incident"
+      }
+    }
+  ],
   "pricing_usd_per_m": {
-    "input": 0.3,
-    "output": 2.5
+    "gpt-5.6-luna": [
+      0.2,
+      1.2
+    ],
+    "gpt-5.6-sol": [
+      null,
+      null
+    ]
   },
   "usage": {
-    "input_tokens": 6346,
-    "output_tokens": 641,
-    "cost_usd": 0.003506
+    "input_tokens": 6035,
+    "output_tokens": 1202,
+    "cost_usd": 0.0
   },
   "live_result": {
-    "source": "model_repaired",
-    "validation_errors": [
-      "hypotheses.0.statement: String should have at most 200 characters"
-    ],
+    "source": "model",
+    "validation_errors": [],
     "model_error": null,
-    "latency_ms": 9335
+    "latency_ms": 15852
   }
 }

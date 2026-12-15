@@ -1,22 +1,29 @@
 {
-  "model_id": "gemini-3.5-flash-lite",
+  "model_id": "gpt-5.6-luna",
   "prompt_version": "investigator_v1",
-  "text": "{\n \"outcome\": \"likely_cause\",\n \"hypotheses\": [\n  {\n   \"cause\": \"config_change\",\n   \"statement\": \"Revision checkout-00331-mfa introduced a config change (env_fingerprint env-c42) with an empty PRICING_TABLE_URI causing 99 5xx errors.\",\n   \"supporting_evidence_ids\": [\n    \"ev-revision_metrics-3\",\n    \"ev-deploy_timing-1\",\n    \"ev-revision_history-1\",\n    \"ev-error_group-1\",\n    \"ev-probe_results-2\"\n   ],\n   \"contradicting_evidence_ids\": [\n    \"ev-cross_revision_errors-1\"\n   ],\n   \"confidence\": \"high\"\n  },\n  {\n   \"cause\": \"shared_dependency\",\n   \"statement\": \"Errors might be driven by an external shared dependency, though contradicted by errors being isolated to checkout-00331-mfa.\",\n   \"supporting_evidence_ids\": [],\n   \"contradicting_evidence_ids\": [\n    \"ev-cross_revision_errors-1\",\n    \"ev-revision_metrics-2\",\n    \"ev-probe_results-1\"\n   ],\n   \"confidence\": \"low\"\n  }\n ],\n \"missing_information\": [],\n \"recommended_next_step\": \"Roll back traffic to checkout-00330-hrd and fix the PRICING_TABLE_URI configuration on checkout-00331-mfa.\",\n \"suspect_revision\": \"checkout-00331-mfa\"\n}",
+  "text": "{\"outcome\":\"likely_cause\",\"hypotheses\":[{\"cause\":\"config_change\",\"statement\":\"The newest revision uses the same image but a changed environment, and fails with PRICING_TABLE_URI empty; the previous revision remains healthy.\",\"supporting_evidence_ids\":[\"ev-deploy_timing-1\",\"ev-revision_history-1\",\"ev-error_group-1\",\"ev-probe_results-1\",\"ev-probe_results-2\"],\"contradicting_evidence_ids\":[],\"confidence\":\"high\"},{\"cause\":\"revision_regression\",\"statement\":\"Errors began when the newest revision received traffic and are concentrated on that revision, while the previous revision has a much lower error rate.\",\"supporting_evidence_ids\":[\"ev-cross_revision_errors-1\",\"ev-deploy_timing-1\",\"ev-revision_metrics-2\",\"ev-revision_metrics-3\"],\"contradicting_evidence_ids\":[\"ev-deploy_timing-1\",\"ev-revision_history-1\"],\"confidence\":\"high\"},{\"cause\":\"shared_dependency\",\"statement\":\"A shared dependency is unlikely because errors did not occur on every serving revision; only the newest revision shows an error spike.\",\"supporting_evidence_ids\":[\"ev-cross_revision_errors-1\",\"ev-probe_results-1\"],\"contradicting_evidence_ids\":[],\"confidence\":\"high\"}],\"missing_information\":[],\"recommended_next_step\":\"Have the on-call engineer correct or restore the newest revision's environment configuration, then verify checkout errors, traffic, and synthetic probes recover.\",\"suspect_revision\":\"checkout-00331-mfa\"}",
   "repair_text": null,
+  "hard_reasons": [],
   "tool_calls": [],
   "pricing_usd_per_m": {
-    "input": 0.3,
-    "output": 2.5
+    "gpt-5.6-luna": [
+      0.2,
+      1.2
+    ],
+    "gpt-5.6-sol": [
+      null,
+      null
+    ]
   },
   "usage": {
-    "input_tokens": 3447,
-    "output_tokens": 387,
-    "cost_usd": 0.002002
+    "input_tokens": 2893,
+    "output_tokens": 445,
+    "cost_usd": 0.001113
   },
   "live_result": {
     "source": "model",
     "validation_errors": [],
     "model_error": null,
-    "latency_ms": 2753
+    "latency_ms": 4281
   }
 }

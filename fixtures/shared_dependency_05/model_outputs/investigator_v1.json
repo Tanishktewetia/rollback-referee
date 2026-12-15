@@ -1,22 +1,31 @@
 {
-  "model_id": "gemini-3.5-flash-lite",
+  "model_id": "gpt-5.6-sol",
   "prompt_version": "investigator_v1",
-  "text": "{\n \"outcome\": \"likely_cause\",\n \"hypotheses\": [\n  {\n   \"cause\": \"shared_dependency\",\n  \"statement\": \"Errors rose on every serving revision (checkout-00246-ufa and checkout-00247-ebq) due to payments-stub rate limiting.\",\n   \"supporting_evidence_ids\": [\n    \"ev-cross_revision_errors-1\",\n    \"ev-error_group-1\",\n    \"ev-error_group-2\"\n   ],\n   \"contradicting_evidence_ids\": [],\n   \"confidence\": \"high\"\n  },\n  {\n   \"cause\": \"revision_regression\",\n   \"statement\": \"New revision checkout-00247-ebq caused the incident after a traffic shift.\",\n   \"supporting_evidence_ids\": [\n    \"ev-deploy_timing-1\"\n   ],\n   \"contradicting_evidence_ids\": [\n    \"ev-cross_revision_errors-1\"\n   ],\n   \"confidence\": \"low\"\n  }\n ],\n \"missing_information\": [],\n \"recommended_next_step\": \"Check whether payments-stub latency or errors rose; if every revision fails, do not roll back.\",\n \"suspect_revision\": null\n}",
+  "text": "{\"outcome\":\"likely_cause\",\"hypotheses\":[{\"cause\":\"shared_dependency\",\"statement\":\"Both revisions failed with the same 429 payments-stub quota error, indicating a shared payments-stub dependency failure.\",\"supporting_evidence_ids\":[\"ev-cross_revision_errors-1\",\"ev-error_group-1\",\"ev-error_group-2\",\"ev-probe_results-1\",\"ev-probe_results-2\"],\"contradicting_evidence_ids\":[\"ev-deploy_timing-1\"],\"confidence\":\"high\"},{\"cause\":\"revision_regression\",\"statement\":\"checkout-00247-ebq received traffic 5.0 minutes before the first bad minute, but checkout-00246-ufa also developed the same errors.\",\"supporting_evidence_ids\":[\"ev-deploy_timing-1\"],\"contradicting_evidence_ids\":[\"ev-cross_revision_errors-1\",\"ev-revision_metrics-3\",\"ev-error_group-1\",\"ev-probe_results-1\"],\"confidence\":\"low\"}],\"missing_information\":[],\"recommended_next_step\":\"Investigate payments-stub quota exhaustion and recovery because both serving revisions and both synthetic probes show the same rate-limit failure.\",\"suspect_revision\":null}",
   "repair_text": null,
+  "hard_reasons": [
+    "shared_spike_after_deploy"
+  ],
   "tool_calls": [],
   "pricing_usd_per_m": {
-    "input": 0.3,
-    "output": 2.5
+    "gpt-5.6-luna": [
+      0.2,
+      1.2
+    ],
+    "gpt-5.6-sol": [
+      null,
+      null
+    ]
   },
   "usage": {
-    "input_tokens": 3826,
-    "output_tokens": 298,
-    "cost_usd": 0.001893
+    "input_tokens": 3191,
+    "output_tokens": 663,
+    "cost_usd": 0.0
   },
   "live_result": {
     "source": "model",
     "validation_errors": [],
     "model_error": null,
-    "latency_ms": 1407
+    "latency_ms": 9561
   }
 }

@@ -1,22 +1,31 @@
 {
-  "model_id": "gemini-3.5-flash-lite",
+  "model_id": "gpt-5.6-sol",
   "prompt_version": "investigator_v1",
-  "text": "{\n \"outcome\": \"likely_cause\",\n \"hypotheses\": [\n  {\n   \"cause\": \"shared_dependency\",\n   \"statement\": \"The payments-stub dependency is failing with 503 errors affecting both revisions, pointing to an upstream outage rather than a revision bug.\",\n   \"supporting_evidence_ids\": [\n    \"ev-error_group-1\",\n    \"ev-error_group-2\",\n    \"ev-probe_results-1\",\n    \"ev-probe_results-2\"\n   ],\n   \"contradicting_evidence_ids\": [\n    \"ev-cross_revision_errors-1\"\n   ],\n   \"confidence\": \"high\"\n  },\n  {\n   \"cause\": \"revision_regression\",\n   \"statement\": \"Revision checkout-00132-nsu introduced an error rate of 20.8 percent following traffic shifting.\",\n   \"supporting_evidence_ids\": [\n    \"ev-revision_metrics-3\",\n    \"ev-cross_revision_errors-1\",\n    \"ev-deploy_timing-1\"\n   ],\n   \"contradicting_evidence_ids\": [\n    \"ev-error_group-1\",\n    \"ev-error_group-2\"\n   ],\n   \"confidence\": \"low\"\n  }\n ],\n \"missing_information\": [],\n \"recommended_next_step\": \"Check the health and logs of the payments-stub dependency before deciding on a rollback.\",\n \"suspect_revision\": null\n}",
+  "text": "{\"outcome\":\"likely_cause\",\"hypotheses\":[{\"cause\":\"shared_dependency\",\"statement\":\"Both revisions' probes ended with 503 payments-stub unavailable, and both revisions logged the same payments-stub failure.\",\"supporting_evidence_ids\":[\"ev-probe_results-1\",\"ev-probe_results-2\",\"ev-error_group-1\",\"ev-error_group-2\"],\"contradicting_evidence_ids\":[\"ev-cross_revision_errors-1\"],\"confidence\":\"high\"},{\"cause\":\"revision_regression\",\"statement\":\"checkout-00132-nsu reached a 20.8% incident error rate after receiving 100% traffic, while serving-traffic errors were revision-specific.\",\"supporting_evidence_ids\":[\"ev-revision_metrics-3\",\"ev-deploy_timing-1\",\"ev-cross_revision_errors-1\"],\"contradicting_evidence_ids\":[\"ev-probe_results-1\",\"ev-error_group-2\"],\"confidence\":\"medium\"},{\"cause\":\"config_change\",\"statement\":\"A configuration change is unlikely because both revisions have env fingerprint env-7f1 and same_image_but_env_changed is false.\",\"supporting_evidence_ids\":[],\"contradicting_evidence_ids\":[\"ev-revision_history-1\",\"ev-deploy_timing-1\"],\"confidence\":\"low\"}],\"missing_information\":[\"checkout-00131-gpk served fewer than 50 requests in the incident window, so production traffic does not provide a direct same-window comparison.\",\"Payments-stub health metrics during the incident are not included.\"],\"recommended_next_step\":\"Check payments-stub errors and latency, then restore that dependency and confirm recovery with checkout 5xx, traffic volume, and probes on both revisions.\",\"suspect_revision\":null}",
   "repair_text": null,
+  "hard_reasons": [
+    "previous_revision_low_sample"
+  ],
   "tool_calls": [],
   "pricing_usd_per_m": {
-    "input": 0.3,
-    "output": 2.5
+    "gpt-5.6-luna": [
+      0.2,
+      1.2
+    ],
+    "gpt-5.6-sol": [
+      null,
+      null
+    ]
   },
   "usage": {
-    "input_tokens": 3498,
-    "output_tokens": 351,
-    "cost_usd": 0.001927
+    "input_tokens": 2935,
+    "output_tokens": 707,
+    "cost_usd": 0.0
   },
   "live_result": {
     "source": "model",
     "validation_errors": [],
     "model_error": null,
-    "latency_ms": 2200
+    "latency_ms": 9273
   }
 }

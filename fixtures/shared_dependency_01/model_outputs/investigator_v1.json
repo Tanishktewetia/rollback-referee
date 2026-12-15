@@ -1,22 +1,31 @@
 {
-  "model_id": "gemini-3.5-flash-lite",
+  "model_id": "gpt-5.6-sol",
   "prompt_version": "investigator_v1",
-  "text": "{\n \"outcome\": \"likely_cause\",\n \"hypotheses\": [\n  {\n   \"cause\": \"shared_dependency\",\n   \"statement\": \"Errors rose on every serving revision due to payments-stub timeout, indicating a shared dependency issue rather than a revision regression.\",\n   \"supporting_evidence_ids\": [\n    \"ev-cross_revision_errors-1\",\n    \"ev-error_group-1\",\n    \"ev-error_group-2\"\n   ],\n   \"contradicting_evidence_ids\": [],\n   \"confidence\": \"high\"\n  },\n  {\n   \"cause\": \"revision_regression\",\n   \"statement\": \"The newest revision checkout-00043-ruz was deployed shortly before the incident and experienced a 15.3% error rate.\",\n   \"supporting_evidence_ids\": [\n    \"ev-revision_metrics-4\",\n    \"ev-deploy_timing-1\"\n   ],\n   \"contradicting_evidence_ids\": [\n    \"ev-cross_revision_errors-1\"\n   ],\n   \"confidence\": \"low\"\n  }\n ],\n \"missing_information\": [],\n \"recommended_next_step\": \"Check whether payments-stub latency or errors rose; do not roll back since every revision fails.\",\n \"suspect_revision\": null\n}",
+  "text": "{\"outcome\":\"likely_cause\",\"hypotheses\":[{\"cause\":\"shared_dependency\",\"statement\":\"A payments-stub timeout affected both serving revisions, whose incident error rates were 13.9% and 15.3%; probes for both revisions also failed with the same timeout.\",\"supporting_evidence_ids\":[\"ev-cross_revision_errors-1\",\"ev-error_group-1\",\"ev-error_group-2\",\"ev-probe_results-1\",\"ev-probe_results-2\"],\"contradicting_evidence_ids\":[\"ev-deploy_timing-1\"],\"confidence\":\"high\"},{\"cause\":\"revision_regression\",\"statement\":\"checkout-00043-ruz received traffic 9.0 minutes before the alert, but checkout-00042-vop also spiked to a 13.9% error rate with the same payments-stub timeout.\",\"supporting_evidence_ids\":[\"ev-deploy_timing-1\"],\"contradicting_evidence_ids\":[\"ev-cross_revision_errors-1\",\"ev-revision_metrics-3\",\"ev-error_group-2\",\"ev-probe_results-1\"],\"confidence\":\"low\"}],\"missing_information\":[\"Direct payments-stub latency, error-rate, and capacity telemetry is needed to confirm the dependency failure mechanism.\"],\"recommended_next_step\":\"Inspect payments-stub latency, errors, and capacity around the first bad minute and mitigate that dependency if its telemetry confirms the spike.\",\"suspect_revision\":null}",
   "repair_text": null,
+  "hard_reasons": [
+    "shared_spike_after_deploy"
+  ],
   "tool_calls": [],
+  "pricing_usd_per_m": {
+    "gpt-5.6-luna": [
+      0.2,
+      1.2
+    ],
+    "gpt-5.6-sol": [
+      null,
+      null
+    ]
+  },
   "usage": {
-    "input_tokens": 3684,
-    "output_tokens": 306,
-    "cost_usd": 0.00187
+    "input_tokens": 3086,
+    "output_tokens": 532,
+    "cost_usd": 0.0
   },
   "live_result": {
     "source": "model",
     "validation_errors": [],
     "model_error": null,
-    "latency_ms": 4476
-  },
-  "pricing_usd_per_m": {
-    "input": 0.3,
-    "output": 2.5
+    "latency_ms": 11449
   }
 }

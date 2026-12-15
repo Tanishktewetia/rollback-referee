@@ -1,30 +1,31 @@
 {
-  "model_id": "gemini-3.5-flash-lite",
+  "model_id": "gpt-5.6-sol",
   "prompt_version": "investigator_v1",
-  "text": "{\n \"outcome\": \"likely_cause\",\n \"hypotheses\": [\n  {\n   \"cause\": \"revision_regression\",\n   \"statement\": \"New revision checkout-00029-snb introduced a ZeroDivisionError with 72 errors (25.17% error rate), while checkout-00028-xpd had 0 errors.\",\n   \"supporting_evidence_ids\": [\n    \"ev-revision_metrics-3\",\n    \"ev-cross_revision_errors-1\",\n    \"ev-error_group-1\",\n    \"ev-probe_results-2\"\n   ],\n   \"contradicting_evidence_ids\": [],\n   \"confidence\": \"high\"\n  },\n  {\n   \"cause\": \"shared_dependency\",\n   \"statement\": \"Errors might be due to an external shared dependency, but cross_revision_errors shows errors are isolated to checkout-00029-snb.\",\n   \"supporting_evidence_ids\": [],\n   \"contradicting_evidence_ids\": [\n    \"ev-cross_revision_errors-1\"\n   ],\n   \"confidence\": \"low\"\n  }\n ],\n \"missing_information\": [],\n \"recommended_next_step\": \"Shift traffic back to checkout-00028-xpd since checkout-00029-snb has a revision-specific ZeroDivisionError.\",\n \"suspect_revision\": \"checkout-00029-snb\"\n}",
+  "text": "{\"outcome\":\"likely_cause\",\"hypotheses\":[{\"cause\":\"revision_regression\",\"statement\":\"checkout-00029-snb is the likely regression: its 25.17% error rate, 72 matching exceptions, and failed probes were isolated to it after traffic shifted.\",\"supporting_evidence_ids\":[\"ev-revision_metrics-3\",\"ev-cross_revision_errors-1\",\"ev-deploy_timing-1\",\"ev-error_group-1\",\"ev-probe_results-1\",\"ev-probe_results-2\"],\"contradicting_evidence_ids\":[],\"confidence\":\"high\"},{\"cause\":\"shared_dependency\",\"statement\":\"A shared dependency is unlikely because errors did not rise on every serving revision, while the previous revision remained healthy in metrics and probes.\",\"supporting_evidence_ids\":[],\"contradicting_evidence_ids\":[\"ev-cross_revision_errors-1\",\"ev-revision_metrics-2\",\"ev-probe_results-1\",\"ev-probe_results-2\"],\"confidence\":\"low\"}],\"missing_information\":[\"The previous revision checkout-00028-xpd served fewer than 50 requests in the incident window; it served 32 requests.\"],\"recommended_next_step\":\"Use runbook checkout-5xx to confirm the revision-isolated failure and recovery criteria before any traffic action.\",\"suspect_revision\":\"checkout-00029-snb\"}",
   "repair_text": null,
-  "tool_calls": [
-    {
-      "name": "get_error_groups",
-      "args": {
-        "window": "incident",
-        "revision": "checkout-00029-snb"
-      }
-    }
+  "hard_reasons": [
+    "previous_revision_low_sample"
   ],
+  "tool_calls": [],
   "pricing_usd_per_m": {
-    "input": 0.3,
-    "output": 2.5
+    "gpt-5.6-luna": [
+      0.2,
+      1.2
+    ],
+    "gpt-5.6-sol": [
+      null,
+      null
+    ]
   },
   "usage": {
-    "input_tokens": 6979,
-    "output_tokens": 377,
-    "cost_usd": 0.003036
+    "input_tokens": 2867,
+    "output_tokens": 821,
+    "cost_usd": 0.0
   },
   "live_result": {
     "source": "model",
     "validation_errors": [],
     "model_error": null,
-    "latency_ms": 6371
+    "latency_ms": 10288
   }
 }

@@ -1,22 +1,29 @@
 {
-  "model_id": "gemini-3.5-flash-lite",
+  "model_id": "gpt-5.6-luna",
   "prompt_version": "investigator_v1",
-  "text": "{\n \"outcome\": \"likely_cause\",\n \"hypotheses\": [\n  {\n   \"cause\": \"revision_regression\",\n   \"statement\": \"Revision checkout-00242-xrj introduced a 5xx error spike with 14.99% error rate while checkout-00241-kuh remained at 0.18%.\",\n   \"supporting_evidence_ids\": [\n    \"ev-revision_metrics-3\",\n    \"ev-revision_metrics-2\",\n    \"ev-cross_revision_errors-1\",\n    \"ev-deploy_timing-1\",\n    \"ev-error_group-1\",\n    \"ev-probe_results-2\"\n   ],\n   \"contradicting_evidence_ids\": [],\n   \"confidence\": \"high\"\n  },\n  {\n   \"cause\": \"shared_dependency\",\n   \"statement\": \"Errors might stem from an external dependency, but errors are revision-specific and not on every serving revision.\",\n   \"supporting_evidence_ids\": [],\n   \"contradicting_evidence_ids\": [\n    \"ev-cross_revision_errors-1\"\n   ],\n   \"confidence\": \"low\"\n  }\n ],\n \"missing_information\": [],\n \"recommended_next_step\": \"Shift all traffic back to checkout-00241-kuh and confirm recovery on checkout 5xx.\",\n \"suspect_revision\": \"checkout-00242-xrj\"\n}",
+  "text": "{\"outcome\":\"likely_cause\",\"hypotheses\":[{\"cause\":\"revision_regression\",\"statement\":\"The newest revision is the likely cause: its error rate was 14.99% versus 0.18% on the previous revision, with the first bad minute at the traffic shift.\",\"supporting_evidence_ids\":[\"ev-revision_metrics-2\",\"ev-revision_metrics-3\",\"ev-cross_revision_errors-1\",\"ev-deploy_timing-1\",\"ev-probe_results-1\",\"ev-probe_results-2\"],\"contradicting_evidence_ids\":[],\"confidence\":\"high\"},{\"cause\":\"capacity\",\"statement\":\"A revision-local connection-pool capacity issue is possible: 82 errors cite QueuePool exhaustion during cold instance warm-up.\",\"supporting_evidence_ids\":[\"ev-error_group-1\"],\"contradicting_evidence_ids\":[\"ev-cross_revision_errors-1\",\"ev-probe_results-1\"],\"confidence\":\"medium\"},{\"cause\":\"shared_dependency\",\"statement\":\"A shared dependency is unlikely because errors did not occur on every serving revision; the previous revision remained healthy.\",\"supporting_evidence_ids\":[],\"contradicting_evidence_ids\":[\"ev-cross_revision_errors-1\",\"ev-revision_metrics-2\",\"ev-probe_results-1\"],\"confidence\":\"high\"}],\"missing_information\":[],\"recommended_next_step\":\"Have the on-call engineer shift traffic away from the newest revision per the runbook, then confirm 5xx, traffic volume, and synthetic probe recovery.\",\"suspect_revision\":\"checkout-00242-xrj\"}",
   "repair_text": null,
+  "hard_reasons": [],
   "tool_calls": [],
   "pricing_usd_per_m": {
-    "input": 0.3,
-    "output": 2.5
+    "gpt-5.6-luna": [
+      0.2,
+      1.2
+    ],
+    "gpt-5.6-sol": [
+      null,
+      null
+    ]
   },
   "usage": {
-    "input_tokens": 3440,
-    "output_tokens": 345,
-    "cost_usd": 0.001894
+    "input_tokens": 2895,
+    "output_tokens": 447,
+    "cost_usd": 0.001115
   },
   "live_result": {
     "source": "model",
     "validation_errors": [],
     "model_error": null,
-    "latency_ms": 13899
+    "latency_ms": 4399
   }
 }

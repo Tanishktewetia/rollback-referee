@@ -1,31 +1,62 @@
 {
-  "model_id": "gemini-3.5-flash-lite",
+  "model_id": "gpt-5.6-sol",
   "prompt_version": "investigator_v1",
-  "text": "{\n \"outcome\": \"likely_cause\",\n \"hypotheses\": [\n  {\n   \"cause\": \"revision_regression\",\n   \"statement\": \"Revision checkout-00179-yoh experienced a 33.95% error rate and 1938.6 ms p95 latency after traffic shifted.\",\n   \"supporting_evidence_ids\": [\n    \"ev-revision_metrics-3\",\n    \"ev-cross_revision_errors-1\",\n    \"ev-deploy_timing-1\"\n   ],\n   \"contradicting_evidence_ids\": [\n    \"ev-error_group-1\",\n    \"ev-error_group-2\"\n   ],\n   \"confidence\": \"high\"\n  },\n  {\n   \"cause\": \"shared_dependency\",\n   \"statement\": \"Errors involve payments-stub 502 and 503 circuit open, affecting probe results for both revisions.\",\n   \"supporting_evidence_ids\": [\n    \"ev-error_group-1\",\n    \"ev-error_group-2\",\n    \"ev-probe_results-1\"\n   ],\n   \"contradicting_evidence_ids\": [\n    \"ev-cross_revision_errors-1\"\n   ],\n   \"confidence\": \"low\"\n  }\n ],\n \"missing_information\": [\n  \"Previous revision checkout-00178-mrc served fewer than 50 requests in the incident window.\"\n ],\n \"recommended_next_step\": \"Verify payments-stub health and consider rolling back to checkout-00178-mrc if dependency is healthy.\",\n \"suspect_revision\": \"checkout-00179-yoh\"\n}",
+  "text": "{\"outcome\":\"likely_cause\",\"hypotheses\":[{\"cause\":\"shared_dependency\",\"statement\":\"Both revisions' probes failed with the same payments-stub circuit-open error, indicating an upstream payments-stub incident.\",\"supporting_evidence_ids\":[\"ev-probe_results-1\",\"ev-probe_results-2\",\"ev-error_group-1\",\"ev-error_group-2\",\"ev-error_group-3\"],\"contradicting_evidence_ids\":[\"ev-cross_revision_errors-1\"],\"confidence\":\"medium\"},{\"cause\":\"revision_regression\",\"statement\":\"Errors appeared after traffic moved to checkout-00179-yoh and were observed only on that serving revision.\",\"supporting_evidence_ids\":[\"ev-revision_metrics-3\",\"ev-cross_revision_errors-1\",\"ev-deploy_timing-1\",\"ev-revision_history-1\"],\"contradicting_evidence_ids\":[\"ev-probe_results-1\",\"ev-error_group-3\"],\"confidence\":\"medium\"}],\"missing_information\":[\"checkout-00178-mrc served fewer than 50 requests in the incident window; no incident serving metrics are available for a direct revision comparison.\",\"Payments-stub service-side latency, error-rate, and availability telemetry is not included.\"],\"recommended_next_step\":\"Check payments-stub health and dependency telemetry, then confirm recovery using tagged probes for both revisions and checkout serving metrics.\",\"suspect_revision\":null}",
   "repair_text": null,
+  "hard_reasons": [
+    "previous_revision_low_sample"
+  ],
   "tool_calls": [
     {
       "name": "get_metric_window",
       "args": {
-        "revision": "checkout-00178-mrc",
+        "metric": "request_count",
+        "window": "incident",
+        "revision": "checkout-00178-mrc"
+      }
+    },
+    {
+      "name": "get_metric_window",
+      "args": {
         "metric": "error_rate",
+        "window": "incident",
+        "revision": "checkout-00178-mrc"
+      }
+    },
+    {
+      "name": "get_probe_results",
+      "args": {
+        "target_revision": "checkout-00178-mrc",
+        "window": "incident"
+      }
+    },
+    {
+      "name": "get_probe_results",
+      "args": {
+        "target_revision": "checkout-00179-yoh",
         "window": "incident"
       }
     }
   ],
   "pricing_usd_per_m": {
-    "input": 0.3,
-    "output": 2.5
+    "gpt-5.6-luna": [
+      0.2,
+      1.2
+    ],
+    "gpt-5.6-sol": [
+      null,
+      null
+    ]
   },
   "usage": {
-    "input_tokens": 8097,
-    "output_tokens": 1765,
-    "cost_usd": 0.006842
+    "input_tokens": 6628,
+    "output_tokens": 1042,
+    "cost_usd": 0.0
   },
   "live_result": {
     "source": "model",
     "validation_errors": [],
     "model_error": null,
-    "latency_ms": 13737
+    "latency_ms": 15382
   }
 }

@@ -1,22 +1,29 @@
 {
-  "model_id": "gemini-3.5-flash-lite",
+  "model_id": "gpt-5.6-luna",
   "prompt_version": "investigator_v1",
-  "text": "{\n \"outcome\": \"likely_cause\",\n \"hypotheses\": [\n  {\n   \"cause\": \"revision_regression\",\n   \"statement\": \"Revision checkout-00164-wjn introduced a TypeError in checkout/totals.py:57 causing a 21.97% error rate, while previous revision checkout-00163-tdv remained healthy at 0.0% error rate.\",\n   \"supporting_evidence_ids\": [\n    \"ev-revision_metrics-3\",\n    \"ev-cross_revision_errors-1\",\n    \"ev-error_group-1\",\n    \"ev-probe_results-2\"\n   ],\n   \"contradicting_evidence_ids\": [\n    \"ev-revision_metrics-2\"\n   ],\n   \"confidence\": \"high\"\n  },\n  {\n   \"cause\": \"shared_dependency\",\n   \"statement\": \"Errors might be caused by an external shared dependency, but cross-revision errors show only checkout-00164-wjn failing.\",\n   \"supporting_evidence_ids\": [],\n   \"contradicting_evidence_ids\": [\n    \"ev-cross_revision_errors-1\"\n   ],\n   \"confidence\": \"low\"\n  }\n ],\n \"missing_information\": [],\n \"recommended_next_step\": \"Shift traffic back to the previous healthy revision checkout-00163-tdv as outlined in the runbook.\",\n \"suspect_revision\": \"checkout-00164-wjn\"\n}",
+  "text": "{\"outcome\":\"likely_cause\",\"hypotheses\":[{\"cause\":\"revision_regression\",\"statement\":\"The newest revision caused the incident: it had a 21.97% 5xx rate versus 0.0% on the previous revision, with failures beginning at the traffic shift.\",\"supporting_evidence_ids\":[\"ev-revision_metrics-2\",\"ev-revision_metrics-3\",\"ev-cross_revision_errors-1\",\"ev-deploy_timing-1\",\"ev-error_group-1\",\"ev-probe_results-1\",\"ev-probe_results-2\"],\"contradicting_evidence_ids\":[],\"confidence\":\"high\"},{\"cause\":\"shared_dependency\",\"statement\":\"A shared dependency is unlikely because errors occurred only on checkout-00164-wjn, while checkout-00163-tdv remained healthy.\",\"supporting_evidence_ids\":[],\"contradicting_evidence_ids\":[\"ev-cross_revision_errors-1\",\"ev-revision_metrics-2\",\"ev-probe_results-1\"],\"confidence\":\"high\"},{\"cause\":\"config_change\",\"statement\":\"A configuration change is unlikely: the evidence says the environment did not change between revisions.\",\"supporting_evidence_ids\":[],\"contradicting_evidence_ids\":[\"ev-deploy_timing-1\"],\"confidence\":\"high\"}],\"missing_information\":[],\"recommended_next_step\":\"Shift traffic back to checkout-00163-tdv and confirm recovery in 5xx rate, traffic volume, and synthetic checkout probes.\",\"suspect_revision\":\"checkout-00164-wjn\"}",
   "repair_text": null,
+  "hard_reasons": [],
   "tool_calls": [],
   "pricing_usd_per_m": {
-    "input": 0.3,
-    "output": 2.5
+    "gpt-5.6-luna": [
+      0.2,
+      1.2
+    ],
+    "gpt-5.6-sol": [
+      null,
+      null
+    ]
   },
   "usage": {
-    "input_tokens": 3455,
-    "output_tokens": 357,
-    "cost_usd": 0.001929
+    "input_tokens": 2907,
+    "output_tokens": 403,
+    "cost_usd": 0.001065
   },
   "live_result": {
     "source": "model",
     "validation_errors": [],
     "model_error": null,
-    "latency_ms": 3353
+    "latency_ms": 4314
   }
 }

@@ -1,30 +1,40 @@
 {
-  "model_id": "gemini-3.5-flash-lite",
+  "model_id": "gpt-5.6-sol",
   "prompt_version": "investigator_v1",
-  "text": "{\n \"outcome\": \"likely_cause\",\n \"hypotheses\": [\n  {\n   \"cause\": \"revision_regression\",\n   \"statement\": \"Revision checkout-00190-vmf introduced a RecursionError in checkout/discounts.py leading to a 29.88% error rate.\",\n   \"supporting_evidence_ids\": [\n    \"ev-revision_metrics-2\",\n    \"ev-cross_revision_errors-1\",\n    \"ev-deploy_timing-1\",\n    \"ev-error_group-1\",\n    \"ev-probe_results-1\"\n   ],\n   \"contradicting_evidence_ids\": [],\n   \"confidence\": \"high\"\n  },\n  {\n   \"cause\": \"shared_dependency\",\n   \"statement\": \"A shared dependency could be causing errors, but cross-revision errors show only checkout-00190-vmf is affected.\",\n   \"supporting_evidence_ids\": [],\n   \"contradicting_evidence_ids\": [\n    \"ev-cross_revision_errors-1\"\n   ],\n   \"confidence\": \"low\"\n  }\n ],\n \"missing_information\": [],\n \"recommended_next_step\": \"Roll back traffic to checkout-00189-ykt as per the runbook.\",\n \"suspect_revision\": \"checkout-00190-vmf\"\n}",
+  "text": "{\"outcome\":\"likely_cause\",\"hypotheses\":[{\"cause\":\"revision_regression\",\"statement\":\"checkout-00190-vmf reached 29.88% errors; failures began 0.0 minutes after its traffic shift, and all 8 probes failed with the same RecursionError.\",\"supporting_evidence_ids\":[\"ev-revision_metrics-2\",\"ev-cross_revision_errors-1\",\"ev-deploy_timing-1\",\"ev-error_group-1\",\"ev-probe_results-1\"],\"contradicting_evidence_ids\":[],\"confidence\":\"high\"},{\"cause\":\"shared_dependency\",\"statement\":\"A shared dependency is unlikely because errors did not rise on every serving revision; the spike and RecursionError were specific to checkout-00190-vmf.\",\"supporting_evidence_ids\":[],\"contradicting_evidence_ids\":[\"ev-cross_revision_errors-1\",\"ev-error_group-1\"],\"confidence\":\"low\"}],\"missing_information\":[\"checkout-00189-ykt served fewer than 50 requests in the incident window; no incident request data was available for a contemporaneous health comparison.\"],\"recommended_next_step\":\"Inspect the checkout-00190-vmf code change around checkout/discounts.py and follow the checkout-5xx runbook for human rollback review and recovery validation.\",\"suspect_revision\":\"checkout-00190-vmf\"}",
   "repair_text": null,
+  "hard_reasons": [
+    "previous_revision_low_sample"
+  ],
   "tool_calls": [
     {
-      "name": "get_error_groups",
+      "name": "get_metric_window",
       "args": {
-        "revision": "checkout-00190-vmf",
-        "window": "incident"
+        "metric": "request_count",
+        "window": "incident",
+        "revision": "checkout-00189-ykt"
       }
     }
   ],
   "pricing_usd_per_m": {
-    "input": 0.3,
-    "output": 2.5
+    "gpt-5.6-luna": [
+      0.2,
+      1.2
+    ],
+    "gpt-5.6-sol": [
+      null,
+      null
+    ]
   },
   "usage": {
-    "input_tokens": 6353,
-    "output_tokens": 358,
-    "cost_usd": 0.002801
+    "input_tokens": 5677,
+    "output_tokens": 1034,
+    "cost_usd": 0.0
   },
   "live_result": {
     "source": "model",
     "validation_errors": [],
     "model_error": null,
-    "latency_ms": 8380
+    "latency_ms": 15043
   }
 }

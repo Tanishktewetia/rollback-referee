@@ -1,22 +1,31 @@
 {
-  "model_id": "gemini-3.5-flash-lite",
+  "model_id": "gpt-5.6-sol",
   "prompt_version": "investigator_v1",
-  "text": "{\n \"outcome\": \"likely_cause\",\n \"hypotheses\": [\n  {\n   \"cause\": \"revision_regression\",\n   \"statement\": \"Revision checkout-00145-ndi introduced a KeyError in checkout/slots.py causing a 12.5% error rate while checkout-00144-mxs remains healthy.\",\n   \"supporting_evidence_ids\": [\n    \"ev-revision_metrics-3\",\n    \"ev-cross_revision_errors-1\",\n    \"ev-deploy_timing-1\",\n    \"ev-error_group-1\",\n    \"ev-probe_results-2\"\n   ],\n   \"contradicting_evidence_ids\": [\n    \"ev-revision_metrics-2\"\n   ],\n   \"confidence\": \"high\"\n  },\n  {\n   \"cause\": \"shared_dependency\",\n   \"statement\": \"An external shared dependency failure could be impacting the checkout service.\",\n   \"supporting_evidence_ids\": [],\n   \"contradicting_evidence_ids\": [\n    \"ev-cross_revision_errors-1\"\n   ],\n   \"confidence\": \"low\"\n  }\n ],\n \"missing_information\": [],\n \"recommended_next_step\": \"Shift traffic back to checkout-00144-mxs and investigate the KeyError in checkout-00145-ndi.\",\n \"suspect_revision\": \"checkout-00145-ndi\"\n}",
+  "text": "{\"outcome\":\"likely_cause\",\"hypotheses\":[{\"cause\":\"revision_regression\",\"statement\":\"checkout-00145-ndi had a 12.5% error rate while checkout-00144-mxs had 0.0%; failures began when traffic shifted and probes fail only on the newest revision.\",\"supporting_evidence_ids\":[\"ev-revision_metrics-2\",\"ev-revision_metrics-3\",\"ev-cross_revision_errors-1\",\"ev-deploy_timing-1\",\"ev-error_group-1\",\"ev-probe_results-1\",\"ev-probe_results-2\"],\"contradicting_evidence_ids\":[\"ev-telemetry_gap-1\"],\"confidence\":\"high\"},{\"cause\":\"shared_dependency\",\"statement\":\"A shared dependency is unlikely because errors did not rise on every serving revision, and the previous revision remained healthy in metrics and probes.\",\"supporting_evidence_ids\":[],\"contradicting_evidence_ids\":[\"ev-cross_revision_errors-1\",\"ev-revision_metrics-2\",\"ev-revision_metrics-3\",\"ev-probe_results-1\",\"ev-probe_results-2\"],\"confidence\":\"low\"}],\"missing_information\":[\"Incident window: 9 of 11 minutes have no metric points.\"],\"recommended_next_step\":\"Inspect the checkout-00145-ndi code change around delivery_window handling in checkout/slots.py and confirm recovery with revision metrics and synthetic probes.\",\"suspect_revision\":\"checkout-00145-ndi\"}",
   "repair_text": null,
+  "hard_reasons": [
+    "metric_gaps"
+  ],
   "tool_calls": [],
   "pricing_usd_per_m": {
-    "input": 0.3,
-    "output": 2.5
+    "gpt-5.6-luna": [
+      0.2,
+      1.2
+    ],
+    "gpt-5.6-sol": [
+      null,
+      null
+    ]
   },
   "usage": {
-    "input_tokens": 3453,
-    "output_tokens": 338,
-    "cost_usd": 0.001881
+    "input_tokens": 2906,
+    "output_tokens": 766,
+    "cost_usd": 0.0
   },
   "live_result": {
     "source": "model",
     "validation_errors": [],
     "model_error": null,
-    "latency_ms": 4632
+    "latency_ms": 10919
   }
 }

@@ -1,22 +1,31 @@
 {
-  "model_id": "gemini-3.5-flash-lite",
+  "model_id": "gpt-5.6-sol",
   "prompt_version": "investigator_v1",
-  "text": "{\n \"outcome\": \"likely_cause\",\n \"hypotheses\": [\n  {\n   \"cause\": \"revision_regression\",\n   \"statement\": \"Revision checkout-00316-agl introduced an AttributeError in checkout/promo.py causing 62 5xx errors (34.64% error rate).\",\n   \"supporting_evidence_ids\": [\n    \"ev-revision_metrics-3\",\n    \"ev-cross_revision_errors-1\",\n    \"ev-error_group-1\",\n    \"ev-probe_results-2\"\n   ],\n   \"contradicting_evidence_ids\": [],\n   \"confidence\": \"high\"\n  },\n  {\n   \"cause\": \"shared_dependency\",\n   \"statement\": \"A shared dependency could be failing, but errors are strictly isolated to checkout-00316-agl.\",\n   \"supporting_evidence_ids\": [],\n   \"contradicting_evidence_ids\": [\n    \"ev-cross_revision_errors-1\"\n   ],\n   \"confidence\": \"low\"\n  }\n ],\n \"missing_information\": [],\n \"recommended_next_step\": \"Shift traffic back to checkout-00315-rhm as per the runbook instructions.\",\n \"suspect_revision\": \"checkout-00316-agl\"\n}",
+  "text": "{\"outcome\":\"likely_cause\",\"hypotheses\":[{\"cause\":\"revision_regression\",\"statement\":\"checkout-00316-agl had a 34.64% incident error rate, and its failures began when traffic shifted to it; checkout-00315-rhm remained error-free.\",\"supporting_evidence_ids\":[\"ev-revision_metrics-2\",\"ev-revision_metrics-3\",\"ev-cross_revision_errors-1\",\"ev-deploy_timing-1\",\"ev-error_group-1\",\"ev-probe_results-1\",\"ev-probe_results-2\"],\"contradicting_evidence_ids\":[],\"confidence\":\"high\"},{\"cause\":\"shared_dependency\",\"statement\":\"A shared dependency is unlikely because errors did not rise on every serving revision, and checkout-00315-rhm remained healthy in telemetry and probes.\",\"supporting_evidence_ids\":[],\"contradicting_evidence_ids\":[\"ev-cross_revision_errors-1\",\"ev-revision_metrics-2\",\"ev-probe_results-1\",\"ev-probe_results-2\"],\"confidence\":\"low\"}],\"missing_information\":[\"The previous revision checkout-00315-rhm served only 28 requests in the incident window, fewer than 50, limiting the strength of its telemetry comparison.\"],\"recommended_next_step\":\"Inspect the resolve_coupon regression in the checkout-00316-agl image and confirm recovery using per-revision 5xx metrics and synthetic probes.\",\"suspect_revision\":\"checkout-00316-agl\"}",
   "repair_text": null,
+  "hard_reasons": [
+    "previous_revision_low_sample"
+  ],
   "tool_calls": [],
   "pricing_usd_per_m": {
-    "input": 0.3,
-    "output": 2.5
+    "gpt-5.6-luna": [
+      0.2,
+      1.2
+    ],
+    "gpt-5.6-sol": [
+      null,
+      null
+    ]
   },
   "usage": {
-    "input_tokens": 3420,
-    "output_tokens": 311,
-    "cost_usd": 0.001803
+    "input_tokens": 2881,
+    "output_tokens": 672,
+    "cost_usd": 0.0
   },
   "live_result": {
     "source": "model",
     "validation_errors": [],
     "model_error": null,
-    "latency_ms": 3131
+    "latency_ms": 9101
   }
 }

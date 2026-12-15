@@ -1,22 +1,29 @@
 {
-  "model_id": "gemini-3.5-flash-lite",
+  "model_id": "gpt-5.6-luna",
   "prompt_version": "investigator_v1",
-  "text": "{\n \"outcome\": \"likely_cause\",\n \"hypotheses\": [\n  {\n   \"cause\": \"config_change\",\n   \"statement\": \"Revision checkout-00100-kzy has an error rate of 23.08% due to invalid API key config changes, while checkout-00099-vbn remains at 0.17%.\",\n   \"supporting_evidence_ids\": [\n    \"ev-revision_metrics-3\",\n    \"ev-revision_metrics-2\",\n    \"ev-deploy_timing-1\",\n    \"ev-revision_history-1\",\n    \"ev-error_group-1\"\n   ],\n   \"contradicting_evidence_ids\": [\n    \"ev-cross_revision_errors-1\"\n   ],\n   \"confidence\": \"high\"\n  },\n  {\n   \"cause\": \"shared_dependency\",\n   \"statement\": \"Errors might be related to the payments-stub dependency, but errors are concentrated solely on revision checkout-00100-kzy.\",\n   \"supporting_evidence_ids\": [\n    \"ev-error_group-1\"\n   ],\n   \"contradicting_evidence_ids\": [\n    \"ev-cross_revision_errors-1\",\n    \"ev-revision_metrics-2\",\n    \"ev-revision_metrics-3\"\n   ],\n   \"confidence\": \"low\"\n  }\n ],\n \"missing_information\": [],\n \"recommended_next_step\": \"Shift traffic back to checkout-00099-vbn and investigate the env_fingerprint env-c42 configuration.\",\n \"suspect_revision\": \"checkout-00100-kzy\"\n}",
+  "text": "{\"outcome\":\"likely_cause\",\"hypotheses\":[{\"cause\":\"config_change\",\"statement\":\"The newest revision has the same image but a changed environment and fails with an invalid payments-stub API key; all 138 logged errors are on it.\",\"supporting_evidence_ids\":[\"ev-deploy_timing-1\",\"ev-revision_history-1\",\"ev-error_group-1\",\"ev-revision_metrics-3\",\"ev-probe_results-2\"],\"contradicting_evidence_ids\":[],\"confidence\":\"high\"},{\"cause\":\"revision_regression\",\"statement\":\"Failures are isolated to checkout-00100-kzy: its error rate is 23.08% versus 0.17% on checkout-00099-vbn, beginning when traffic shifted.\",\"supporting_evidence_ids\":[\"ev-cross_revision_errors-1\",\"ev-deploy_timing-1\",\"ev-revision_metrics-2\",\"ev-revision_metrics-3\",\"ev-probe_results-1\",\"ev-probe_results-2\"],\"contradicting_evidence_ids\":[],\"confidence\":\"high\"},{\"cause\":\"shared_dependency\",\"statement\":\"A shared payments dependency is unlikely because errors did not occur on every serving revision and the previous revision's probe passed.\",\"supporting_evidence_ids\":[],\"contradicting_evidence_ids\":[\"ev-cross_revision_errors-1\",\"ev-probe_results-1\",\"ev-error_group-1\"],\"confidence\":\"high\"}],\"missing_information\":[],\"recommended_next_step\":\"Treat checkout-00100-kzy's environment or secret configuration as faulty, shift traffic to checkout-00099-vbn, and confirm 5xx and probe recovery.\",\"suspect_revision\":\"checkout-00100-kzy\"}",
   "repair_text": null,
+  "hard_reasons": [],
   "tool_calls": [],
   "pricing_usd_per_m": {
-    "input": 0.3,
-    "output": 2.5
+    "gpt-5.6-luna": [
+      0.2,
+      1.2
+    ],
+    "gpt-5.6-sol": [
+      null,
+      null
+    ]
   },
   "usage": {
-    "input_tokens": 3433,
-    "output_tokens": 399,
-    "cost_usd": 0.002027
+    "input_tokens": 2866,
+    "output_tokens": 475,
+    "cost_usd": 0.001143
   },
   "live_result": {
     "source": "model",
     "validation_errors": [],
     "model_error": null,
-    "latency_ms": 3187
+    "latency_ms": 4528
   }
 }

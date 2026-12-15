@@ -27,7 +27,7 @@ async def test_demo_a_report_names_the_new_revision(deps: WorkerDeps, clock: Fak
     incident, inv = await _run(deps, clock, "revision_regression_01")
     assert inv.status == "completed"
     assert inv.report_source == "model"
-    assert inv.model_id == "replay:gemini-3.5-flash-lite"
+    assert inv.model_id == "replay:gpt-5.6-luna"
     assert inv.report is not None
     assert inv.report["suspect_revision"] == "checkout-00042-vop"
     assert inv.report["hypotheses"][0]["cause"] == "revision_regression"
