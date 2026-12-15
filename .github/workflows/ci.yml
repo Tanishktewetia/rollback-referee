@@ -1,0 +1,103 @@
+# Every push and pull request: lint, types, tests against Postgres 16, the offline eval
+# (fails on any false rollback or replay drift), image builds and the dashboard build.
+# CI never calls a live model: MODEL=replay uses the recorded outputs in fixtures/.
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: referee
+          POSTGRES_PASSWORD: referee
+          POSTGRES_DB: referee_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U referee"
+          --health-interval 2s --health-timeout 3s --health-retries 20
+    env:
+      TEST_DATABASE_URL: postgresql+asyncpg://referee:referee@localhost:5432/referee_test
+      EVAL_DATABASE_URL: postgresql+asyncpg://referee:referee@localhost:5432/referee_eval
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Install
+        run: uv sync --all-packages --frozen
+      - name: Lint
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+      - name: Type check
+        run: uv run mypy packages apps/api apps/worker apps/executor eval services
+      - name: Migrations round-trip
+        env:
+          DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+        run: |
+          uv run alembic upgrade head
+          uv run alembic check
+          uv run alembic downgrade base
+      - name: Tests
+        run: uv run pytest -q --cov --cov-report=term:skip-covered
+      - name: Policy engines at 100% branch coverage
+        run: >
+          uv run pytest -q tests/domain
+          --cov=rr_domain.policy --cov=rr_domain.recovery --cov-branch
+          --cov-fail-under=100 --cov-report=term-missing
+      - name: Offline eval (fails on any false rollback)
+        run: |
+          PGPASSWORD=referee psql -h localhost -U referee -d referee_test \
+            -c "CREATE DATABASE referee_eval"
+          make eval MODEL=replay
+
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        package: [rr-api, rr-worker, rr-executor, checkout-svc, payments-stub]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build ${{ matrix.package }}
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          build-args: PACKAGE=${{ matrix.package }}
+          push: false
+          cache-from: type=gha,scope=${{ matrix.package }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.package }}
+
+  dashboard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: apps/dashboard
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/dashboard/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run build
+
