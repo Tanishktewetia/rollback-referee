@@ -117,6 +117,23 @@ services:
     depends_on:
       - payments-stub
 
+  dashboard:
+    image: rollback-referee/dashboard
+    build:
+      context: apps/dashboard
+    environment:
+      API_UPSTREAM: http://api:8080
+    ports:
+      - "3000:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:8080/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
 volumes:
   pgdata:
   fakeadmin:

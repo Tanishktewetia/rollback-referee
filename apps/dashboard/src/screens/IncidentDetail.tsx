@@ -1,0 +1,216 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { ArrowLeft, Download, RefreshCw } from 'lucide-react'
+import { useMemo } from 'react'
+import { Link, NavLink, useParams } from 'react-router'
+import { ApprovalPanel } from '../components/ApprovalPanel'
+import { Diagnosis } from '../components/Diagnosis'
+import { ErrorRateChart } from '../components/ErrorRateChart'
+import { EvidenceProvider } from '../components/evidence'
+import { IncidentStateChip } from '../components/state'
+import { Timeline } from '../components/Timeline'
+import { Button, Card, Empty, ErrorNote, Mono, Skeleton, Stat } from '../components/ui'
+import { cx } from '../lib/cx'
+import { Verification } from '../components/Verification'
+import { ApiError, api } from '../lib/api'
+import { useAuth } from '../lib/session'
+import { ago, humanize, utcDate } from '../lib/format'
+import { useNow } from '../lib/hooks'
+import type { EvidenceRow } from '../lib/types'
+
+const POLL_MS = 5_000
+
+export function IncidentDetailScreen({ tab }: { tab: 'overview' | 'timeline' }) {
+  const { id = '' } = useParams()
+  const now = useNow(15_000)
+  const detail = useQuery({
+    queryKey: ['incident', id],
+    queryFn: () => api.incident(id),
+    refetchInterval: (q) => (q.state.data?.incident.active ? POLL_MS : false),
+  })
+  const active = detail.data?.incident.active ?? false
+  const invId = detail.data?.investigation?.id
+  const evidence = useQuery({
+    queryKey: ['evidence', invId],
+    queryFn: () => api.evidence(invId!),
+    enabled: Boolean(invId),
+    staleTime: Infinity, // evidence rows never change once written
+  })
+  const timeline = useQuery({
+    queryKey: ['timeline', id],
+    queryFn: () => api.timeline(id),
+    refetchInterval: active ? POLL_MS : false,
+  })
+  const rows = useMemo(() => evidence.data ?? [], [evidence.data])
+
+  if (detail.isPending) {
+    return (
+      <div className="space-y-4" aria-busy="true">
+        <Skeleton className="h-10 w-2/3" />
+        <Skeleton className="h-64 w-full" />
+      </div>
+    )
+  }
+  if (detail.isError) {
+    return (
+      <div className="space-y-4">
+        <BackLink />
+        <ErrorNote
+          error={detail.error instanceof ApiError && detail.error.status === 404 ? new Error('Incident not found.') : detail.error}
+        />
+      </div>
+    )
+  }
+
+  const d = detail.data
+  const i = d.incident
+  return (
+    <EvidenceProvider rows={rows}>
+      <div className="space-y-5">
+        <BackLink />
+        <header className="space-y-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <IncidentStateChip state={i.state} />
+            <h1 className="text-xl font-semibold">
+              {d.service.name} · {humanize(i.symptom)}
+            </h1>
+          </div>
+          {i.summary && <p className="max-w-3xl text-sm text-muted">{i.summary}</p>}
+          {i.escalation_reason && (
+            <p role="note" className="max-w-3xl rounded-md border border-bad/40 bg-bad-bg px-3 py-2 text-sm text-bad">
+              Escalated: {i.escalation_reason}
+            </p>
+          )}
+          <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            <Stat label="Opened" value={utcDate(i.opened_at)} hint={ago(i.opened_at, now)} />
+            <Stat label="Last change" value={ago(i.updated_at, now)} />
+            <Stat label="Service" value={<Mono>{`${d.service.project}/${d.service.region}`}</Mono>} hint={d.service.env} />
+            <Stat
+              label="Alert"
+              value={i.closed_signal_at ? 'closed' : 'firing'}
+              hint={i.closed_signal_at ? utcDate(i.closed_signal_at) : undefined}
+            />
+          </dl>
+          <div className="flex flex-wrap items-center gap-2 border-b border-line">
+            <nav aria-label="Incident sections" className="-mb-px flex gap-1">
+              <TabLink to={`/incidents/${id}`} end>Overview</TabLink>
+              <TabLink to={`/incidents/${id}/timeline`}>Timeline</TabLink>
+            </nav>
+            <div className="ml-auto flex gap-2 pb-2">
+              <ReportButton id={id} />
+              {i.state === 'ESCALATED' && <RerunButton id={id} />}
+            </div>
+          </div>
+        </header>
+
+        {tab === 'overview' ? (
+          <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_24rem]">
+            <div className="min-w-0 space-y-5">
+              <Diagnosis inv={d.investigation} gaps={rows.filter((r) => r.kind === 'telemetry_gap')} />
+              <RevisionChart rows={rows} />
+              <Verification runs={d.verification} rp={d.recovery_policy} />
+            </div>
+            <div className="space-y-5 lg:sticky lg:top-20 lg:self-start">
+              <ApprovalPanel detail={d} evidence={rows} />
+            </div>
+          </div>
+        ) : (
+          <Card title="Timeline">
+            {timeline.isError && <ErrorNote error={timeline.error} />}
+            {timeline.isPending && <Skeleton className="h-40 w-full" />}
+            {timeline.data &&
+              (timeline.data.length ? <Timeline events={timeline.data} /> : <Empty>No events yet.</Empty>)}
+          </Card>
+        )}
+      </div>
+    </EvidenceProvider>
+  )
+}
+
+function BackLink() {
+  return (
+    <Link to="/incidents" className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-fg">
+      <ArrowLeft className="size-4" aria-hidden /> Incidents
+    </Link>
+  )
+}
+
+function TabLink({ to, end, children }: { to: string; end?: boolean; children: React.ReactNode }) {
+  return (
+    <NavLink
+      to={to}
+      end={end}
+      className={({ isActive }) =>
+        cx(
+          'border-b-2 px-3 py-2 text-sm transition-colors',
+          isActive ? 'border-info text-fg' : 'border-transparent text-muted hover:text-fg',
+        )
+      }
+    >
+      {children}
+    </NavLink>
+  )
+}
+
+function RevisionChart({ rows }: { rows: EvidenceRow[] }) {
+  const series = rows
+    .filter((r) => r.kind === 'revision_metrics' && r.observations.window === 'incident')
+    .map((r) => ({
+      label: r.revision ?? 'revision',
+      points: (r.observations.points_minute_requests_errors ?? []) as [number, number, number][],
+    }))
+    .filter((s) => s.points.length > 0)
+  if (series.length === 0) return null
+  return (
+    <Card title="5xx rate by revision" id="chart">
+      <ErrorRateChart series={series} title="Per minute, minutes relative to the alert; dashed amber line is the 1% recovery bar" threshold={1} />
+    </Card>
+  )
+}
+
+function ReportButton({ id }: { id: string }) {
+  const download = useMutation({
+    mutationFn: () => api.report(id),
+    onSuccess: (md) => {
+      const url = URL.createObjectURL(new Blob([md], { type: 'text/markdown' }))
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `incident-${id}.md`
+      a.click()
+      URL.revokeObjectURL(url)
+    },
+  })
+  return (
+    <Button onClick={() => download.mutate()} disabled={download.isPending} title="Download the incident report as Markdown">
+      <Download className="size-4" aria-hidden />
+      Report
+    </Button>
+  )
+}
+
+function RerunButton({ id }: { id: string }) {
+  const { canDecide } = useAuth()
+  const client = useQueryClient()
+  const rerun = useMutation({
+    // One key per click: a double click or a network retry can't start two attempts.
+    mutationFn: () => api.rerun(id, crypto.randomUUID()),
+    onSettled: () => void client.invalidateQueries({ queryKey: ['incident', id] }),
+  })
+  if (!canDecide) return null
+  return (
+    <span className="flex items-center gap-2">
+      {rerun.isError && (
+        <span role="alert" className="text-xs text-bad">
+          {rerun.error.message}
+        </span>
+      )}
+      <Button
+        onClick={() => rerun.mutate()}
+        disabled={rerun.isPending}
+        title="Escalated incidents can be investigated again, for example once telemetry is back"
+      >
+        <RefreshCw className={cx('size-4', rerun.isPending && 'animate-spin')} aria-hidden />
+        Re-investigate
+      </Button>
+    </span>
+  )
+}

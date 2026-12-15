@@ -99,7 +99,16 @@ jobs:
           cache-dependency-path: apps/dashboard/package-lock.json
       - run: npm ci
       - run: npm run lint
+      - run: npm test
       - run: npm run build
+      - uses: docker/setup-buildx-action@v4
+      - name: Build the dashboard image
+        uses: docker/build-push-action@v7
+        with:
+          context: apps/dashboard
+          push: false
+          cache-from: type=gha,scope=dashboard
+          cache-to: type=gha,mode=max,scope=dashboard
 
 
   terraform:

@@ -1,6 +1,57 @@
 @import "tailwindcss";
 
-/* Dark theme only. */
+/* One dark theme. Semantic tokens only: components never use raw palette colors for
+   meaning (ok / warn / bad / info), so the state language stays consistent. */
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+
+  --color-canvas: #0b0d10;
+  --color-surface: #12151a;
+  --color-raised: #181c22;
+  --color-line: #262b33;
+  --color-line-strong: #353c47;
+  --color-fg: #e6e8eb;
+  --color-muted: #9aa3ae;
+  --color-faint: #6b7480;
+
+  --color-ok: #3fb950;
+  --color-ok-bg: #12261a;
+  --color-warn: #d29922;
+  --color-warn-bg: #2a2110;
+  --color-bad: #f85149;
+  --color-bad-bg: #2d1416;
+  --color-info: #58a6ff;
+  --color-info-bg: #0f2238;
+  --color-accent: #a371f7;
+  --color-accent-bg: #231a36;
+}
+
 :root {
   color-scheme: dark;
+  background: var(--color-canvas);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+  font-feature-settings: "tnum" 1, "cv11" 1;
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-info);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }
