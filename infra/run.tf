@@ -1,4 +1,5 @@
-# Cloud Run: the three Rollback Referee services, the demo checkout pair, the probe job.
+# Cloud Run: the three Rollback Referee services, the dashboard, the demo checkout pair,
+# the probe job.
 
 locals {
   apps = {
@@ -10,7 +11,7 @@ locals {
       env = {
         AUTH_MODE         = "supabase"
         SUPABASE_JWKS_URL = var.supabase_jwks_url
-        CORS_ORIGINS      = jsonencode(compact([var.dashboard_origin]))
+        CORS_ORIGINS      = jsonencode(compact([local.url["rr-dashboard"], var.dashboard_origin]))
         OIDC_AUDIENCE     = local.url["rr-api"]
       }
       secrets = { DATABASE_URL = "rr-database-url" }
@@ -105,6 +106,45 @@ resource "google_cloud_run_v2_service" "app" {
     google_secret_manager_secret_iam_member.db_url,
     google_secret_manager_secret_iam_member.model_key,
   ]
+}
+
+# --- the operator dashboard: nginx serving the built app and proxying /v1 to the API,
+# so the browser stays on one origin.
+resource "google_cloud_run_v2_service" "dashboard" {
+  name                = "rr-dashboard"
+  location            = var.region
+  ingress             = "INGRESS_TRAFFIC_ALL"
+  deletion_protection = false
+
+  template {
+    service_account                  = google_service_account.dashboard.email
+    max_instance_request_concurrency = 80
+    scaling {
+      min_instance_count = 0
+      max_instance_count = 2
+    }
+    containers {
+      image = "${local.registry}/dashboard:${var.image_tag}"
+      ports {
+        container_port = 8080
+      }
+      resources {
+        limits   = { cpu = "1", memory = "256Mi" }
+        cpu_idle = true
+      }
+      env {
+        name  = "API_UPSTREAM"
+        value = local.url["rr-api"]
+      }
+      startup_probe {
+        http_get {
+          path = "/healthz"
+        }
+      }
+    }
+  }
+
+  depends_on = [google_project_service.apis]
 }
 
 # --- the demo service Rollback Referee watches. Its revisions and traffic are changed

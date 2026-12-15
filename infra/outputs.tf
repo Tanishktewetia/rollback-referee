@@ -2,6 +2,10 @@ output "api_url" {
   value = google_cloud_run_v2_service.app["rr-api"].uri
 }
 
+output "dashboard_url" {
+  value = google_cloud_run_v2_service.dashboard.uri
+}
+
 output "checkout_url" {
   value = google_cloud_run_v2_service.checkout.uri
 }

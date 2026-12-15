@@ -6,7 +6,7 @@ apply as a bring-up, not a redeploy.
 
 | File | What it creates |
 |---|---|
-| `run.tf` | Cloud Run services `rr-api` (public, auth in the app), `rr-worker` and `rr-executor` (internal ingress, reachable from Cloud Tasks only), the demo `checkout` and `payments-stub`, and the `rr-probe` job |
+| `run.tf` | Cloud Run services `rr-api` (public, auth in the app), `rr-worker` and `rr-executor` (internal ingress, reachable from Cloud Tasks only), `rr-dashboard` (nginx serving the built UI and proxying `/v1` to `rr-api`, under a service account with no roles), the demo `checkout` and `payments-stub`, and the `rr-probe` job |
 | `iam.tf` | One service account per job. `sa-worker` can only read telemetry. `sa-executor` holds `run.developer` **on the checkout service only** (a resource-level binding), so it is the one identity that can change checkout's traffic. `sa-invoker` signs the OIDC tokens on every Google-originated call. |
 | `alerting.tf` | The `checkout_requests` log-based counter (labels `status_class`, `revision`), the "5xx ratio above 2% for 2 minutes" alert policy, and Monitoring -> Pub/Sub -> push subscription (OIDC) -> `/internal/alerts/pubsub`, with a dead-letter topic after 10 attempts |
 | `jobs.tf` | The Cloud Tasks queue that wakes the worker and executor, and Cloud Scheduler for the sweep and the business probe (every minute) |
@@ -28,7 +28,9 @@ printf %s "$AZURE_OPENAI_API_KEY" | gcloud secrets versions add rr-azure-openai-
 ```
 
 Then set the GitHub repository variables `GCP_PROJECT_ID`, `GCP_WIF_PROVIDER` and
-`GCP_DEPLOYER_SA` from `terraform output`. From then on `.github/workflows/deploy.yml`
+`GCP_DEPLOYER_SA` from `terraform output`, plus `SUPABASE_URL`, `SUPABASE_ANON_KEY` and
+`SUPABASE_JWKS_URL` from the Supabase project (the URL and anon key are public values that
+get compiled into the dashboard bundle). From then on `.github/workflows/deploy.yml`
 builds the images, runs the migrations as a Cloud Run job and applies Terraform after
 every green CI run on `main`.
 
@@ -36,7 +38,7 @@ every green CI run on `main`.
 
 - The checkout service's revisions and traffic are owned by deploys and by the executor,
   so Terraform creates it once and ignores later changes to its template and traffic.
-- `rr-api` and the demo services allow unauthenticated invocations at the network level:
+- `rr-api`, `rr-dashboard` and the demo services allow unauthenticated invocations at the network level:
   the API checks an operator JWT or an OIDC token on every route, and the demo services
   are deliberately public so a load generator can reach them.
 - The probe runs every minute, incident or not. Pausing it outside VERIFYING (as the plan

@@ -4,7 +4,7 @@ locals {
 
   # Cloud Run URLs are deterministic, which breaks the cycle between "the API needs the
   # worker's URL" and "the worker needs the API's audience".
-  url = { for s in ["rr-api", "rr-worker", "rr-executor", "checkout", "payments-stub"] :
+  url = { for s in ["rr-api", "rr-worker", "rr-executor", "rr-dashboard", "checkout", "payments-stub"] :
     s => "https://${s}-${local.number}.${var.region}.run.app"
   }
 

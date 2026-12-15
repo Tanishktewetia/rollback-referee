@@ -49,6 +49,12 @@ jobs:
             docker build --build-arg PACKAGE="$pkg" -t "$REG/$name:$TAG" .
             docker push "$REG/$name:$TAG"
           done
+          # The Supabase URL and anon key are public values compiled into the bundle.
+          docker build -t "$REG/dashboard:$TAG" \
+            --build-arg VITE_SUPABASE_URL="${{ vars.SUPABASE_URL }}" \
+            --build-arg VITE_SUPABASE_ANON_KEY="${{ vars.SUPABASE_ANON_KEY }}" \
+            apps/dashboard
+          docker push "$REG/dashboard:$TAG"
       - name: Migrate the database (expand-only migrations run before the new code)
         run: |
           gcloud run jobs deploy rr-migrate --region "$REGION" --quiet \

@@ -21,6 +21,11 @@ resource "google_service_account" "invoker" {
   display_name = "Signs OIDC tokens for Pub/Sub push, Cloud Tasks and Cloud Scheduler"
 }
 
+resource "google_service_account" "dashboard" {
+  account_id   = "sa-dashboard"
+  display_name = "Rollback Referee dashboard: serves static files, holds no roles"
+}
+
 resource "google_service_account" "checkout" {
   account_id   = "sa-checkout"
   display_name = "Runtime identity of the demo checkout and payments-stub services"
@@ -111,6 +116,14 @@ resource "google_cloud_run_v2_service_iam_member" "invoker" {
 # (operator JWT, or the invoker's OIDC token on /internal/*).
 resource "google_cloud_run_v2_service_iam_member" "api_public" {
   name     = google_cloud_run_v2_service.app["rr-api"].name
+  location = var.region
+  role     = "roles/run.invoker"
+  member   = "allUsers"
+}
+
+# The dashboard is static files plus a /v1 proxy to the API; the API checks the JWT.
+resource "google_cloud_run_v2_service_iam_member" "dashboard_public" {
+  name     = google_cloud_run_v2_service.dashboard.name
   location = var.region
   role     = "roles/run.invoker"
   member   = "allUsers"

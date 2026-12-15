@@ -50,7 +50,7 @@ variable "supabase_jwks_url" {
 
 variable "dashboard_origin" {
   type        = string
-  description = "Where the dashboard is hosted, for CORS."
+  description = "An extra origin allowed by CORS, e.g. a custom domain. The rr-dashboard URL is always allowed."
   default     = ""
 }
 
