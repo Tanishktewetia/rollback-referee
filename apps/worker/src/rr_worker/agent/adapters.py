@@ -1,5 +1,9 @@
 """Model adapters behind one interface.
 
+- ``AzureOpenAIModel`` (the default live model) calls an Azure AI Foundry OpenAI
+  deployment through the OpenAI SDK's v1 endpoint and the Responses API. Clear cases go
+  to the default deployment (gpt-5.6-luna); hard cases and repairs go to the stronger
+  one (gpt-5.6-sol). See ``hardness.py`` and docs/decisions/0006.
 - ``GeminiModel`` calls Gemini through google-genai: Vertex AI with the worker's
   service account in production, or a Developer API key locally. It runs a manual tool
   loop so the budget (8 tool calls, 2 tool turns, 60 s) is enforced here, then makes
@@ -52,6 +56,7 @@ class ModelRequest:
     fixture: str | None = None
     repair_feedback: str | None = None
     previous_output: str | None = None
+    hard: bool = False  # route to the stronger deployment
 
 
 class InvestigatorModel(Protocol):
@@ -279,6 +284,180 @@ class GeminiModel:
         raise ModelError(f"gemini call failed: {last}")
 
 
+# ---------------------------------------------------------------- azure openai
+
+REPAIR_INSTRUCTION = (
+    "Your report failed validation:\n{feedback}\nReturn a corrected report as JSON. "
+    "Cite only IDs and numbers that are in the evidence."
+)
+
+
+@dataclass(frozen=True)
+class Deployment:
+    name: str
+    effort: str
+    max_output_tokens: int
+    pricing: Pricing | None  # None: price not configured, cost recorded as 0
+
+
+class AzureOpenAIModel:
+    """Responses API against ``AZURE_OPENAI_BASE_URL`` with the deployment as ``model``.
+
+    One call can either request tools or answer in the report's JSON schema, so the tool
+    loop and the final answer share a request shape. The last allowed turn sets
+    ``tool_choice="none"`` so the model must answer.
+    """
+
+    def __init__(self, settings: Settings, client: Any | None = None):
+        self._settings = settings
+        self._client = client
+        s = settings
+        self.default = Deployment(
+            s.azure_openai_deployment,
+            s.azure_reasoning_effort,
+            s.azure_max_output_tokens,
+            Pricing(s.azure_price_input_per_m, s.azure_price_output_per_m),
+        )
+        hard_pricing = (
+            Pricing(s.azure_price_input_per_m_hard, s.azure_price_output_per_m_hard)
+            if s.azure_price_input_per_m_hard is not None
+            and s.azure_price_output_per_m_hard is not None
+            else None
+        )
+        self.hard = (
+            Deployment(
+                s.azure_openai_deployment_hard,
+                s.azure_reasoning_effort_hard,
+                s.azure_max_output_tokens_hard,
+                hard_pricing,
+            )
+            if s.azure_openai_deployment_hard
+            else self.default
+        )
+        self.model_id = self.default.name
+
+    def _get_client(self) -> Any:
+        if self._client is None:
+            from openai import AsyncOpenAI
+
+            s = self._settings
+            if s.azure_openai_api_key is None or not s.azure_openai_base_url:
+                raise ModelError(
+                    "MODEL=azure_openai needs AZURE_OPENAI_API_KEY and AZURE_OPENAI_BASE_URL"
+                )
+            self._client = AsyncOpenAI(
+                api_key=s.azure_openai_api_key.get_secret_value(),
+                base_url=s.azure_openai_base_url,
+                timeout=s.model_call_timeout_s,
+                max_retries=2,  # the SDK retries 408/409/429/5xx and connection errors
+            )
+        return self._client
+
+    async def run(self, request: ModelRequest) -> ModelResult:
+        budget = self._settings.model_timeout_s
+        try:
+            async with asyncio.timeout(budget):
+                return await self._run(request)
+        except TimeoutError as exc:
+            raise ModelError(f"model call exceeded {budget:.0f}s") from exc
+
+    async def _run(self, request: ModelRequest) -> ModelResult:
+        dep = self.hard if request.hard else self.default
+        client = self._get_client()
+        usage = ModelUsage()
+        items: list[Any] = [{"role": "user", "content": request.user}]
+        text_format = {
+            "format": {
+                "type": "json_schema",
+                "name": "investigation_report",
+                "schema": report_json_schema(),
+                "strict": False,
+            }
+        }
+        tools: list[dict[str, Any]] = []
+        if request.previous_output and request.repair_feedback:
+            items += [
+                {"role": "assistant", "content": request.previous_output},
+                {
+                    "role": "user",
+                    "content": REPAIR_INSTRUCTION.format(feedback=request.repair_feedback),
+                },
+            ]
+        else:
+            tools = [
+                {
+                    "type": "function",
+                    "name": spec["name"],
+                    "description": spec["description"],
+                    "parameters": spec["parameters"],
+                    "strict": False,
+                }
+                for spec in request.tools.specs()
+            ]
+
+        for turn in range(MAX_TOOL_TURNS + 1):
+            allow_tools = bool(tools) and turn < MAX_TOOL_TURNS and request.tools.remaining > 0
+            kwargs: dict[str, Any] = {
+                "model": dep.name,
+                "instructions": request.system,
+                "input": items,
+                "text": text_format,
+                "reasoning": {"effort": dep.effort},
+                "max_output_tokens": dep.max_output_tokens,
+            }
+            if tools:
+                kwargs["tools"] = tools
+                kwargs["tool_choice"] = "auto" if allow_tools else "none"
+            response = await self._create(client, kwargs)
+            _add_usage(usage, response)
+            calls = [o for o in response.output if getattr(o, "type", "") == "function_call"]
+            if not calls or not allow_tools:
+                usage.cost_usd = dep.pricing.cost(usage) if dep.pricing else 0.0
+                text = _json_or_none(response.output_text) or response.output_text or ""
+                return ModelResult(
+                    text=text,
+                    model_id=dep.name,
+                    usage=usage,
+                    tool_calls=list(request.tools.calls),
+                )
+            items += [o.model_dump(exclude_none=True) for o in response.output]
+            for call in calls:
+                try:
+                    args = json.loads(call.arguments or "{}")
+                except json.JSONDecodeError:
+                    args = {}
+                result = request.tools.call(call.name, args if isinstance(args, dict) else {})
+                items.append(
+                    {
+                        "type": "function_call_output",
+                        "call_id": call.call_id,
+                        "output": json.dumps(result, default=str),
+                    }
+                )
+        raise ModelError("tool loop ended without an answer")  # pragma: no cover
+
+    async def _create(self, client: Any, kwargs: dict[str, Any]) -> Any:
+        import openai
+
+        try:
+            return await client.responses.create(**kwargs)
+        except openai.APIError as exc:
+            # Never include the request (it carries the evidence) or headers in the error.
+            status = getattr(exc, "status_code", None)
+            raise ModelError(
+                f"azure openai call failed ({type(exc).__name__}"
+                + (f", HTTP {status}" if status else "")
+                + ")"
+            ) from exc
+
+
+def _add_usage(usage: ModelUsage, response: Any) -> None:
+    u = getattr(response, "usage", None)
+    if u is not None:
+        usage.input_tokens += int(getattr(u, "input_tokens", 0) or 0)
+        usage.output_tokens += int(getattr(u, "output_tokens", 0) or 0)  # includes reasoning
+
+
 def _json_or_none(text: str | None) -> str | None:
     if not text:
         return None
@@ -294,6 +473,8 @@ def _json_or_none(text: str | None) -> str | None:
 
 
 def build_model(settings: Settings, pricing: Pricing) -> InvestigatorModel:
+    if settings.model == "azure_openai":
+        return AzureOpenAIModel(settings)
     if settings.model == "gemini":
         return GeminiModel(settings, pricing)
     return ReplayModel(settings.fixtures_dir, settings.prompt_version)

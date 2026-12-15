@@ -13,7 +13,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    # An empty value in .env means "not set" (e.g. AZURE_OPENAI_DEPLOYMENT_HARD=).
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", env_parse_none_str="")
 
     app_env: Literal["local", "test", "staging", "production"] = "local"
     service_name: str = "rollback-referee"
@@ -22,7 +23,26 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+asyncpg://referee:referee@localhost:5432/referee"
     db_pool_size: int = 5
 
-    model: Literal["replay", "gemini"] = "replay"
+    model: Literal["replay", "azure_openai", "gemini"] = "replay"
+    # Azure AI Foundry OpenAI deployment, called through the OpenAI SDK's v1 endpoint
+    # (https://<resource>.services.ai.azure.com/openai/v1) and the Responses API.
+    azure_openai_api_key: SecretStr | None = None
+    azure_openai_base_url: str | None = None
+    azure_openai_deployment: str = "gpt-5.6-luna"
+    # Used only for hard cases (see rr_worker.agent.hardness) and repairs. Empty: luna only.
+    azure_openai_deployment_hard: str | None = "gpt-5.6-sol"
+    azure_reasoning_effort: Literal["none", "minimal", "low", "medium", "high"] = "low"
+    azure_reasoning_effort_hard: Literal["none", "minimal", "low", "medium", "high"] = "medium"
+    # Reasoning tokens count toward max_output_tokens in the Responses API.
+    azure_max_output_tokens: int = 3000
+    azure_max_output_tokens_hard: int = 6000
+    # USD per 1M tokens. Luna: $0.20 / $1.20 (Standard Global, short context, after the
+    # 2026-07-30 cut; community-reported, check the Azure price sheet). Sol: not
+    # published at the time of writing; set it to get accurate costs.
+    azure_price_input_per_m: float = 0.20
+    azure_price_output_per_m: float = 1.20
+    azure_price_input_per_m_hard: float | None = None
+    azure_price_output_per_m_hard: float | None = None
     gemini_model_id: str = "gemini-3.8-flash"
     gemini_api_key: SecretStr | None = None
     google_genai_use_vertexai: bool = False

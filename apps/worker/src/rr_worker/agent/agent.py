@@ -1,7 +1,7 @@
 """Run the model once, allow one repair, and fall back to the deterministic report.
 
 The model can recommend; it can never make an action eligible (that's the policy
-engine). It also can't make the investigation fail: if Gemini is down, times out, or
+engine). It also can't make the investigation fail: if the model is down, times out, or
 returns something that doesn't validate twice, the fallback report is used and the
 investigation records why.
 """
@@ -17,6 +17,7 @@ from rr_domain.ports import ModelError, ModelUsage
 from rr_domain.schemas import InvestigationReport
 from rr_worker.agent.adapters import InvestigatorModel, ModelRequest
 from rr_worker.agent.fallback import fallback_report
+from rr_worker.agent.hardness import hard_reasons
 from rr_worker.agent.tools import ToolBox
 from rr_worker.agent.validate import validate_report
 from rr_worker.evidence import Collected, compact_bundle
@@ -76,8 +77,9 @@ async def run_agent(
             **kw,
         )
 
+    hard = bool(hard_reasons(collected.features))
     try:
-        first = await model.run(ModelRequest(system_prompt, user, tools, fixture))
+        first = await model.run(ModelRequest(system_prompt, user, tools, fixture, hard=hard))
     except ModelError as exc:
         return done(fallback_report(collected), "fallback", model_error=str(exc))
     usage = _add(usage, first.usage)
@@ -98,6 +100,7 @@ async def run_agent(
                 fixture,
                 repair_feedback="\n".join(f"- {e}" for e in v1.errors),
                 previous_output=first.text,
+                hard=True,  # a failed report gets the stronger model
             )
         )
     except ModelError as exc:
@@ -108,6 +111,8 @@ async def run_agent(
             unsupported_claims_before_validation=unsupported,
         )
     usage = _add(usage, second.usage)
+    if second.model_id != model_id:
+        model_id = f"{model_id}+{second.model_id}"
     raw.append(second.text)
     v2 = validate_report(second.text, collected)
     if v2.ok and v2.report is not None:
