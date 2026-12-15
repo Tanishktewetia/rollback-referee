@@ -3,6 +3,7 @@ import json
 
 import pytest
 from pydantic import ValidationError
+
 from rr_domain.schemas import (
     InvestigationReport,
     MonitoringAlert,

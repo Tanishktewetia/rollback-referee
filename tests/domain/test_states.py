@@ -1,6 +1,7 @@
 import itertools
 
 import pytest
+
 from rr_domain.states import (
     ACTION_TRANSITIONS,
     INCIDENT_TRANSITIONS,

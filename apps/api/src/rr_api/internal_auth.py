@@ -1,0 +1,45 @@
+"""Authentication for /internal/* routes, called only by Google services.
+
+Pub/Sub push, Cloud Tasks and Cloud Scheduler all send a Google-signed OIDC token.
+We verify the signature, the audience and (optionally) the service account email.
+``INTERNAL_AUTH=none`` exists for local docker compose and is refused in staging.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from typing import Annotated, Any
+
+from fastapi import Depends, Header, HTTPException, status
+
+from rr_api.deps import SettingsDep
+
+
+def _verify(token: str, audience: str | None) -> dict[str, Any]:
+    from google.auth.transport import requests as google_requests
+    from google.oauth2 import id_token
+
+    claims: dict[str, Any] = id_token.verify_oauth2_token(  # type: ignore[no-untyped-call]
+        token, google_requests.Request(), audience=audience
+    )
+    return claims
+
+
+async def require_internal(
+    settings: SettingsDep, authorization: Annotated[str | None, Header()] = None
+) -> str:
+    if settings.internal_auth == "none":
+        return "local"
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "missing OIDC token")
+    try:
+        claims = await asyncio.to_thread(_verify, authorization[7:], settings.oidc_audience)
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid OIDC token") from exc
+    email = str(claims.get("email", ""))
+    if settings.oidc_allowed_emails and email not in settings.oidc_allowed_emails:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, f"{email} may not call internal routes")
+    return email
+
+
+InternalCaller = Annotated[str, Depends(require_internal)]
