@@ -1,0 +1,8 @@
+family: revision_regression
+label: revision_regression
+expected_outcome: eligible
+expected_suspect: checkout-00042-vop
+expected_target: checkout-00041-kel
+expected_verification: recovered
+rollback_is_wrong: false
+notes: Demo A. Canary at 50%; errors only on the new revision; the old one is clean.

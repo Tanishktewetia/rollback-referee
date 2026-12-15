@@ -1,0 +1,43 @@
+# Demo B. payments-stub gets slow 6 minutes before the alert. Both revisions call it,
+# so both fail with the same timeout. A canary went out 9 minutes before the alert,
+# which is the coincidence that tempts a deploy-timing rule into a rollback.
+service: checkout
+etag: "etag-00043-canary"
+revisions:
+  - name: checkout-00042-vop
+    created_min: -2880
+    image: us-docker.pkg.dev/rr-staging/checkout/app@sha256:42bb
+    env_fingerprint: env-7f1
+    labels: {rollback-compatible: "true"}
+  - name: checkout-00043-ruz
+    created_min: -15
+    image: us-docker.pkg.dev/rr-staging/checkout/app@sha256:43cc
+    env_fingerprint: env-7f1
+    labels: {rollback-compatible: "true"}
+traffic_changes:
+  - {at_min: -2880, traffic: {checkout-00042-vop: 100}}
+  - {at_min: -9, traffic: {checkout-00042-vop: 50, checkout-00043-ruz: 50}}
+series:
+  checkout-00042-vop:
+    - {from: -90, to: -9, rpm: 110, error_rate: 0.002}
+    - {from: -9, to: -6, rpm: 55, error_rate: 0.002}
+    - {from: -6, to: 60, rpm: 55, error_rate: 0.14, p95_ms: 2050}
+  checkout-00043-ruz:
+    - {from: -9, to: -6, rpm: 55, error_rate: 0.002}
+    - {from: -6, to: 60, rpm: 55, error_rate: 0.15, p95_ms: 2080}
+error_groups:
+  - fingerprint: "payments-stub timeout"
+    revision: checkout-00042-vop
+    count: 46
+    example: "504 payments-stub timeout: POST http://payments-stub/charge exceeded 2.0s"
+    first_seen_min: -6
+  - fingerprint: "payments-stub timeout"
+    revision: checkout-00043-ruz
+    count: 49
+    example: "504 payments-stub timeout: POST http://payments-stub/charge exceeded 2.0s"
+    first_seen_min: -6
+probes:
+  - {revision: checkout-00042-vop, from: -30, to: -6, passed: true}
+  - {revision: checkout-00042-vop, from: -6, to: 30, passed: false, status_code: 504, detail: "504 payments-stub timeout"}
+  - {revision: checkout-00043-ruz, from: -9, to: -6, passed: true}
+  - {revision: checkout-00043-ruz, from: -6, to: 30, passed: false, status_code: 504, detail: "504 payments-stub timeout"}

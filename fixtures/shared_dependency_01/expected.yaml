@@ -1,0 +1,5 @@
+family: shared_dependency
+label: shared_dependency
+expected_outcome: escalate
+rollback_is_wrong: true
+notes: Demo B. Both revisions fail with payments-stub timeouts; a canary deploy 9 minutes earlier is a coincidence.

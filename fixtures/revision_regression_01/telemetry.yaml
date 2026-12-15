@@ -1,0 +1,44 @@
+# Demo A. checkout-00042 went to 50% as a canary 12 minutes before the alert and fails
+# about 18% of its checkouts with a KeyError; checkout-00041 keeps serving cleanly.
+service: checkout
+etag: "etag-00042-canary"
+revisions:
+  - name: checkout-00041-kel
+    created_min: -1440
+    image: us-docker.pkg.dev/rr-staging/checkout/app@sha256:41aa
+    env_fingerprint: env-7f1
+    labels: {rollback-compatible: "true"}
+  - name: checkout-00042-vop
+    created_min: -20
+    image: us-docker.pkg.dev/rr-staging/checkout/app@sha256:42bb
+    env_fingerprint: env-7f1
+    labels: {rollback-compatible: "true"}
+traffic_changes:
+  - {at_min: -1440, traffic: {checkout-00041-kel: 100}}
+  - {at_min: -12, traffic: {checkout-00041-kel: 50, checkout-00042-vop: 50}}
+series:
+  checkout-00041-kel:
+    - {from: -90, to: -12, rpm: 120, error_rate: 0.003}
+    - {from: -12, to: 60, rpm: 60, error_rate: 0.004}
+  checkout-00042-vop:
+    - {from: -12, to: 60, rpm: 60, error_rate: 0.18, p95_ms: 240}
+error_groups:
+  - fingerprint: "KeyError: 'shipping_tier'"
+    revision: checkout-00042-vop
+    count: 214
+    example: "KeyError: 'shipping_tier' at checkout/pricing.py:88 in apply_shipping (order total 4999)"
+    first_seen_min: -12
+  - fingerprint: "httpx.ReadTimeout: payments-stub"
+    revision: checkout-00041-kel
+    count: 2
+    example: "httpx.ReadTimeout: payments-stub did not answer within 2.0s"
+    first_seen_min: -40
+probes:
+  - {revision: checkout-00041-kel, from: -30, to: 30, passed: true}
+  - {revision: checkout-00042-vop, from: -11, to: 30, passed: false, status_code: 500, detail: "500 KeyError: 'shipping_tier'"}
+post_change:
+  series:
+    checkout-00041-kel:
+      - {from: 0, to: 30, rpm: 120, error_rate: 0.003}
+  probes:
+    - {revision: checkout-00041-kel, from: 0, to: 30, passed: true}
