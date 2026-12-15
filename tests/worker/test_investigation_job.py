@@ -1,7 +1,9 @@
+from datetime import timedelta
+
 import pytest
 from sqlalchemy import select
 
-from rr_db.models import AuditEvent, Evidence, Incident, Investigation, Job
+from rr_db.models import Action, AuditEvent, Evidence, Incident, Investigation, Job
 from rr_domain.ports import FakeClock
 from rr_worker.investigation import WorkerDeps
 from rr_worker.main import HANDLERS
@@ -31,7 +33,30 @@ async def test_demo_a_report_names_the_new_revision(deps: WorkerDeps, clock: Fak
     assert inv.report["hypotheses"][0]["cause"] == "revision_regression"
     assert inv.unsupported_claims_before_validation == 0
     assert float(inv.cost_usd) > 0
+    assert incident.state == "AWAITING_APPROVAL"
+    assert inv.policy_outcome == "eligible" and inv.policy_reasons == []
+    async with deps.sessions() as s:
+        action = (await s.execute(select(Action))).scalar_one()
+        expire = (await s.execute(select(Job).where(Job.type == "expire_action"))).scalar_one()
+    assert action.state == "PROPOSED"
+    assert action.target_revision == "checkout-00041-kel"
+    assert {t["revision"]: t["percent"] for t in action.after_traffic} == {
+        "checkout-00041-kel": 100,
+        "checkout-00042-vop": 0,
+    }
+    assert action.expires_at == clock.now() + timedelta(minutes=10)
+    assert expire.next_run_at == action.expires_at
+
+
+async def test_demo_b_is_blocked_with_reasons(deps: WorkerDeps, clock: FakeClock) -> None:
+    incident, inv = await _run(deps, clock, "shared_dependency_01")
+    assert inv.policy_outcome == "blocked"
     assert incident.state == "ESCALATED"
+    assert incident.escalation_reason
+    assert "top hypothesis is shared_dependency" in incident.escalation_reason
+    assert "errors rose on every serving revision" in incident.escalation_reason
+    async with deps.sessions() as s:
+        assert (await s.execute(select(Action))).first() is None
 
 
 async def test_every_cited_id_opens_a_stored_row(deps: WorkerDeps, clock: FakeClock) -> None:
