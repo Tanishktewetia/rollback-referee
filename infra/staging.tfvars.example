@@ -1,0 +1,7 @@
+project_id            = "rr-staging"
+region                = "us-central1"
+model                 = "azure_openai"
+azure_openai_base_url = "https://<resource>.openai.azure.com/openai/v1"
+supabase_jwks_url     = "https://<ref>.supabase.co/auth/v1/.well-known/jwks.json"
+dashboard_origin      = "https://rollback-referee.pages.dev"
+billing_account       = ""

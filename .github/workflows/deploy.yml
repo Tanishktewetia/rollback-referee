@@ -1,0 +1,71 @@
+# After CI passes on main: build and push images, terraform apply, staging updated.
+# Dormant until the repository variables below exist (set them from `terraform output`
+# after the one-time bootstrap in infra/README.md). Auth is Workload Identity
+# Federation: there is no JSON key in GitHub or anywhere else.
+name: deploy-staging
+
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      vars.GCP_PROJECT_ID != '' && vars.GCP_WIF_PROVIDER != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: staging
+    env:
+      PROJECT: ${{ vars.GCP_PROJECT_ID }}
+      REGION: ${{ vars.GCP_REGION || 'us-central1' }}
+      TAG: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOYER_SA }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: Build and push images
+        run: |
+          gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+          REG="$REGION-docker.pkg.dev/$PROJECT/rollback-referee"
+          for pair in api:rr-api worker:rr-worker executor:rr-executor \
+                      checkout:checkout-svc payments-stub:payments-stub; do
+            name="${pair%%:*}"; pkg="${pair##*:}"
+            docker build --build-arg PACKAGE="$pkg" -t "$REG/$name:$TAG" .
+            docker push "$REG/$name:$TAG"
+          done
+      - name: Migrate the database (expand-only migrations run before the new code)
+        run: |
+          gcloud run jobs deploy rr-migrate --region "$REGION" --quiet \
+            --image "$REGION-docker.pkg.dev/$PROJECT/rollback-referee/api:$TAG" \
+            --service-account "sa-api@$PROJECT.iam.gserviceaccount.com" \
+            --set-secrets DATABASE_URL=rr-database-url:latest \
+            --args alembic,upgrade,head
+          gcloud run jobs execute rr-migrate --region "$REGION" --wait
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.10.5
+      - name: Terraform apply
+        working-directory: infra
+        run: |
+          terraform init -input=false -backend-config="bucket=$PROJECT-tfstate"
+          terraform apply -input=false -auto-approve \
+            -var="project_id=$PROJECT" -var="region=$REGION" -var="image_tag=$TAG" \
+            -var="azure_openai_base_url=${{ vars.AZURE_OPENAI_BASE_URL }}" \
+            -var="supabase_jwks_url=${{ vars.SUPABASE_JWKS_URL }}" \
+            -var="dashboard_origin=${{ vars.DASHBOARD_ORIGIN }}"

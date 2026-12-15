@@ -1,0 +1,61 @@
+variable "project_id" {
+  type        = string
+  description = "The staging project. Everything lives in this one project."
+}
+
+variable "region" {
+  type    = string
+  default = "us-central1"
+}
+
+variable "image_tag" {
+  type        = string
+  description = "Image tag for api, worker, executor (CI passes the commit SHA)."
+  default     = "latest"
+}
+
+variable "github_repository" {
+  type        = string
+  description = "owner/name allowed to deploy through Workload Identity Federation."
+  default     = "Tanishktewetia/rollback-referee"
+}
+
+variable "billing_account" {
+  type        = string
+  description = "Billing account ID for the budget alert; empty to skip the budget."
+  default     = ""
+}
+
+variable "monthly_budget_usd" {
+  type    = number
+  default = 25
+}
+
+variable "model" {
+  type        = string
+  description = "Investigator backend: azure_openai (key in Secret Manager) or gemini (Vertex)."
+  default     = "azure_openai"
+}
+
+variable "azure_openai_base_url" {
+  type    = string
+  default = ""
+}
+
+variable "supabase_jwks_url" {
+  type        = string
+  description = "https://<ref>.supabase.co/auth/v1/.well-known/jwks.json"
+  default     = ""
+}
+
+variable "dashboard_origin" {
+  type        = string
+  description = "Where the dashboard is hosted, for CORS."
+  default     = ""
+}
+
+variable "probe_schedule" {
+  type        = string
+  description = "How often the business probe runs (it is what verification waits for)."
+  default     = "* * * * *"
+}
