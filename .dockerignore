@@ -1,0 +1,16 @@
+.git
+.venv
+**/__pycache__
+**/.mypy_cache
+.ruff_cache
+.pytest_cache
+.env
+.env.*
+!.env.example
+private
+*Build Plan*.pdf
+apps/dashboard/node_modules
+apps/dashboard/dist
+eval/results/*.md
+!eval/results/README.md
+infra/**/.terraform

@@ -1,4 +1,4 @@
-.PHONY: install lint typecheck test up down migrate replay eval
+.PHONY: install lint typecheck test check up down seed migrate replay eval
 
 install:            ## Install all Python and dashboard dependencies
 	uv sync --all-packages
@@ -14,11 +14,17 @@ typecheck:
 test:
 	uv run pytest
 
-up:
-	docker compose up -d
+check: lint typecheck test   ## Everything CI runs
+
+up:                 ## Build and start the local stack, then register the demo service
+	docker compose up -d --build --wait
+	docker compose exec -T api python -m rr_api.cli seed
 
 down:
 	docker compose down
+
+seed:
+	uv run --env-file .env python -m rr_api.cli seed
 
 migrate:
 	uv run --env-file .env alembic upgrade head
