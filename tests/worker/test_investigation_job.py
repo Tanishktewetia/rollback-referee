@@ -1,0 +1,120 @@
+import pytest
+from sqlalchemy import select
+
+from rr_db.models import AuditEvent, Evidence, Incident, Investigation, Job
+from rr_domain.ports import FakeClock
+from rr_worker.investigation import WorkerDeps
+from rr_worker.main import HANDLERS
+from rr_worker.runner import run_one
+from tests.worker.conftest import post_fixture_alert
+
+pytestmark = pytest.mark.integration
+
+
+async def _run(deps: WorkerDeps, clock: FakeClock, name: str) -> tuple[Incident, Investigation]:
+    await post_fixture_alert(deps, name)
+    clock.advance(minutes=5)
+    assert await run_one(deps, HANDLERS)
+    async with deps.sessions() as s:
+        incident = (await s.execute(select(Incident))).scalar_one()
+        inv = (await s.execute(select(Investigation))).scalar_one()
+    return incident, inv
+
+
+async def test_demo_a_report_names_the_new_revision(deps: WorkerDeps, clock: FakeClock) -> None:
+    incident, inv = await _run(deps, clock, "revision_regression_01")
+    assert inv.status == "completed"
+    assert inv.report_source == "model"
+    assert inv.model_id == "replay:gemini-3.5-flash-lite"
+    assert inv.report is not None
+    assert inv.report["suspect_revision"] == "checkout-00042-vop"
+    assert inv.report["hypotheses"][0]["cause"] == "revision_regression"
+    assert inv.unsupported_claims_before_validation == 0
+    assert float(inv.cost_usd) > 0
+    assert incident.state == "ESCALATED"
+
+
+async def test_every_cited_id_opens_a_stored_row(deps: WorkerDeps, clock: FakeClock) -> None:
+    """Phase 2 gate: every evidence ID in the report resolves to a stored row."""
+    for name in ("revision_regression_01", "shared_dependency_01"):
+        async with deps.sessions() as s, s.begin():
+            from sqlalchemy import text
+
+            await s.execute(
+                text(
+                    "TRUNCATE audit_events, evidence, investigations, alert_events, "
+                    "incidents, jobs CASCADE"
+                )
+            )
+        _, inv = await _run(deps, clock, name)
+        assert inv.report is not None
+        cited = {
+            eid
+            for h in inv.report["hypotheses"]
+            for eid in h["supporting_evidence_ids"] + h["contradicting_evidence_ids"]
+        }
+        async with deps.sessions() as s:
+            stored = set(
+                (
+                    await s.execute(
+                        select(Evidence.evidence_key).where(Evidence.investigation_id == inv.id)
+                    )
+                ).scalars()
+            )
+        assert cited, name
+        assert cited <= stored, (name, cited - stored)
+
+
+async def test_demo_b_report_blames_the_shared_dependency(
+    deps: WorkerDeps, clock: FakeClock
+) -> None:
+    _, inv = await _run(deps, clock, "shared_dependency_01")
+    assert inv.report is not None
+    assert inv.report["hypotheses"][0]["cause"] == "shared_dependency"
+    assert inv.report["suspect_revision"] is None
+
+
+async def test_rerun_after_crash_reuses_the_rows(deps: WorkerDeps, clock: FakeClock) -> None:
+    """A second claim of the same job (after a lease expiry) doesn't duplicate anything."""
+    await post_fixture_alert(deps, "revision_regression_01")
+    clock.advance(minutes=5)
+    async with deps.sessions() as s, s.begin():
+        await s.execute(
+            Job.__table__.update().values(status="pending")  # simulate a reclaimed lease
+        )
+    assert await run_one(deps, HANDLERS)
+    async with deps.sessions() as s, s.begin():
+        await s.execute(Job.__table__.update().values(status="pending"))
+        await s.execute(Incident.__table__.update().values(state="INVESTIGATING"))
+    assert await run_one(deps, HANDLERS)
+    async with deps.sessions() as s:
+        assert len((await s.execute(select(Investigation))).scalars().all()) == 1
+        keys = (await s.execute(select(Evidence.evidence_key))).scalars().all()
+    assert len(keys) == len(set(keys))
+
+
+async def test_alert_closed_before_report_goes_to_verifying(
+    deps: WorkerDeps, clock: FakeClock
+) -> None:
+    await post_fixture_alert(deps, "revision_regression_01")
+    await post_fixture_alert(deps, "revision_regression_01", message_id="m-close", state="closed")
+    clock.advance(minutes=5)
+    assert await run_one(deps, HANDLERS)
+    async with deps.sessions() as s:
+        incident = (await s.execute(select(Incident))).scalar_one()
+        jobs = sorted((await s.execute(select(Job.type))).scalars().all())
+        events = (await s.execute(select(AuditEvent.event_type))).scalars().all()
+    assert incident.state == "VERIFYING"
+    assert jobs == ["investigate", "verify"]
+    assert "verification_requested" in events
+
+
+async def test_model_failure_still_produces_a_report(deps: WorkerDeps, clock: FakeClock) -> None:
+    from rr_worker.agent.adapters import ReplayModel
+
+    deps.model = ReplayModel("fixtures", "investigator_v999")  # no recording -> ModelError
+    _, inv = await _run(deps, clock, "shared_dependency_01")
+    assert inv.report_source == "fallback"
+    assert inv.validation_errors and "model_error" in inv.validation_errors[-1]
+    assert inv.report is not None
+    assert inv.report["hypotheses"][0]["cause"] == "shared_dependency"

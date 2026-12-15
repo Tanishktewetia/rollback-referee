@@ -6,6 +6,8 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "pydantic-settings>=2.16.4",
     "structlog>=26.1.0",
+    "fastapi>=0.168.1",
+    "google-auth[requests]>=2.63.6",
 ]
 
 [build-system]

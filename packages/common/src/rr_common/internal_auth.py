@@ -10,9 +10,9 @@ from __future__ import annotations
 import asyncio
 from typing import Annotated, Any
 
-from fastapi import Depends, Header, HTTPException, status
+from fastapi import Depends, Header, HTTPException, Request, status
 
-from rr_api.deps import SettingsDep
+from rr_common.settings import Settings
 
 
 def _verify(token: str, audience: str | None) -> dict[str, Any]:
@@ -26,8 +26,9 @@ def _verify(token: str, audience: str | None) -> dict[str, Any]:
 
 
 async def require_internal(
-    settings: SettingsDep, authorization: Annotated[str | None, Header()] = None
+    request: Request, authorization: Annotated[str | None, Header()] = None
 ) -> str:
+    settings: Settings = request.app.state.settings
     if settings.internal_auth == "none":
         return "local"
     if not authorization or not authorization.lower().startswith("bearer "):

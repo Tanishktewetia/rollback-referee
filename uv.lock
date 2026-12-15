@@ -1222,12 +1222,16 @@ name = "rr-common"
 version = "0.1.0"
 source = { editable = "packages/common" }
 dependencies = [
+    { name = "fastapi" },
+    { name = "google-auth", extra = ["requests"] },
     { name = "pydantic-settings" },
     { name = "structlog" },
 ]
 
 [package.metadata]
 requires-dist = [
+    { name = "fastapi", specifier = ">=0.168.1" },
+    { name = "google-auth", extras = ["requests"], specifier = ">=2.63.6" },
     { name = "pydantic-settings", specifier = ">=2.16.4" },
     { name = "structlog", specifier = ">=26.1.0" },
 ]
@@ -1269,6 +1273,7 @@ name = "rr-eval"
 version = "0.1.0"
 source = { editable = "eval" }
 dependencies = [
+    { name = "httpx" },
     { name = "pyyaml" },
     { name = "rr-domain" },
     { name = "rr-telemetry" },
@@ -1277,6 +1282,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "httpx", specifier = ">=0.29.0" },
     { name = "pyyaml", specifier = ">=6.0.5" },
     { name = "rr-domain", editable = "packages/domain" },
     { name = "rr-telemetry", editable = "packages/telemetry" },

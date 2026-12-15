@@ -29,8 +29,8 @@ seed:
 migrate:
 	uv run --env-file .env alembic upgrade head
 
-replay:             ## make replay FIXTURE=revision_regression_01
-	@echo "TODO(week 2): post fixtures/$(FIXTURE)/alert.json and point telemetry at it"
+replay:             ## make replay FIXTURE=revision_regression_01 [ARGS=--duplicate]
+	uv run python -m rr_eval.replay $(FIXTURE) $(ARGS)
 
 eval:               ## make eval MODEL=replay
 	@echo "TODO(week 4): uv run python -m rr_eval.runner"

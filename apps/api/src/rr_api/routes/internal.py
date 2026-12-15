@@ -6,7 +6,7 @@ from fastapi import APIRouter, Response, status
 
 from rr_api.deps import ClockDep, SessionsDep
 from rr_api.intake import process_push
-from rr_api.internal_auth import InternalCaller
+from rr_common.internal_auth import InternalCaller
 from rr_common.logging import get_logger
 from rr_db.engine import transaction
 from rr_domain.schemas import PubSubPush
