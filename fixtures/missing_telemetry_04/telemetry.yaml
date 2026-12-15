@@ -1,0 +1,25 @@
+# checkout-00038 got a 40% canary and some errors appear, but probe results are unavailable and the metric series has a hole
+# in the baseline window, so neither a baseline comparison nor a health check of the old revision is possible.
+service: checkout
+etag: "etag-00038-canary"
+revisions:
+  - {"name": "checkout-00037-lyq", "created_min": -2160, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:f7a2", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+  - {"name": "checkout-00038-ehz", "created_min": -14, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:13d9", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+traffic_changes:
+  - {"at_min": -2160, "traffic": {"checkout-00037-lyq": 100}}
+  - {"at_min": -8, "traffic": {"checkout-00037-lyq": 60, "checkout-00038-ehz": 40}}
+series:
+  checkout-00037-lyq:
+    - {"from": -90, "to": -8, "rpm": 110, "error_rate": 0.001}
+    - {"from": -8, "to": 60, "rpm": 66.0, "error_rate": 0.001}
+  checkout-00038-ehz:
+    - {"from": -8, "to": 60, "rpm": 44.0, "error_rate": 0.09, "p95_ms": 255}
+error_groups:
+  - {"fingerprint": "sqlalchemy.exc.OperationalError: SSL SYSCALL", "revision": "checkout-00038-ehz", "count": 45, "example": "sqlalchemy.exc.OperationalError: (psycopg2.OperationalError) SSL SYSCALL error: EOF detected", "first_seen_min": -8}
+  - {"fingerprint": "sqlalchemy.exc.OperationalError: SSL SYSCALL", "revision": "checkout-00037-lyq", "count": 7, "example": "sqlalchemy.exc.OperationalError: (psycopg2.OperationalError) SSL SYSCALL error: EOF detected", "first_seen_min": -8}
+probes:
+  - {"revision": "checkout-00037-lyq", "from": -30, "to": 30, "passed": true}
+failures:
+  probes: true
+  series_gaps:
+    - {"revision": null, "from": -35, "to": -15}

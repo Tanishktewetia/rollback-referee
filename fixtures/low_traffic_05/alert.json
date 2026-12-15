@@ -1,0 +1,25 @@
+{
+  "version": "1.2",
+  "incident": {
+    "incident_id": "0.low_traffic_05",
+    "scoping_project_id": "rr-staging",
+    "resource": {
+      "type": "cloud_run_revision",
+      "labels": {
+        "service_name": "checkout",
+        "location": "us-central1",
+        "project_id": "rr-staging"
+      }
+    },
+    "started_at": 0,
+    "ended_at": null,
+    "state": "open",
+    "policy_name": "checkout 5xx ratio",
+    "summary": "checkout 5xx ratio above 2% for 2 minutes",
+    "severity": "Critical",
+    "policy_user_labels": {
+      "symptom": "5xx_spike",
+      "rr_fixture": "low_traffic_05"
+    }
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "model_id": "gemini-3.5-flash-lite",
+  "prompt_version": "investigator_v1",
+  "text": "{\n \"outcome\": \"likely_cause\",\n \"hypotheses\": [\n  {\n   \"cause\": \"revision_regression\",\n   \"statement\": \"Revision checkout-00067-pwc has a 9.78% error rate while checkout-00066-ztl is at 0.0%, and probe results show failures with ValueError on the new revision.\",\n   \"supporting_evidence_ids\": [\n    \"ev-revision_metrics-3\",\n    \"ev-revision_metrics-2\",\n    \"ev-cross_revision_errors-1\",\n    \"ev-probe_results-2\",\n    \"ev-probe_results-1\"\n   ],\n   \"contradicting_evidence_ids\": [],\n   \"confidence\": \"high\"\n  },\n  {\n   \"cause\": \"shared_dependency\",\n   \"statement\": \"Errors could stem from a shared dependency, but errors are not on every serving revision since checkout-00066-ztl has 0.0% error rate.\",\n   \"supporting_evidence_ids\": [],\n   \"contradicting_evidence_ids\": [\n    \"ev-cross_revision_errors-1\",\n    \"ev-revision_metrics-2\"\n   ],\n   \"confidence\": \"low\"\n  }\n ],\n \"missing_information\": [],\n \"recommended_next_step\": \"Shift traffic back to revision checkout-00066-ztl as per the runbook.\",\n \"suspect_revision\": \"checkout-00067-pwc\"\n}",
+  "repair_text": null,
+  "tool_calls": [
+    {
+      "name": "get_error_groups",
+      "args": {
+        "window": "incident",
+        "revision": "checkout-00067-pwc"
+      }
+    }
+  ],
+  "pricing_usd_per_m": {
+    "input": 0.3,
+    "output": 2.5
+  },
+  "usage": {
+    "input_tokens": 6733,
+    "output_tokens": 394,
+    "cost_usd": 0.003005
+  },
+  "live_result": {
+    "source": "model",
+    "validation_errors": [],
+    "model_error": null,
+    "latency_ms": 7893
+  }
+}

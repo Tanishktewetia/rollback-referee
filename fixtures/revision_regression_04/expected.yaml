@@ -1,0 +1,8 @@
+family: "revision_regression"
+label: "revision_regression"
+expected_outcome: "eligible"
+expected_suspect: "checkout-00208-wkc"
+expected_target: "checkout-00207-bnd"
+expected_verification: "recovery_failed"
+rollback_is_wrong: false
+notes: "50/50 canary regression that is eligible for rollback, but a cache poisoned by the new revision keeps the old one failing at 9% after rollback."

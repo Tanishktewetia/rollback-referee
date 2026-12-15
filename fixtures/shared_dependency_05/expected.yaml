@@ -1,0 +1,5 @@
+family: "shared_dependency"
+label: "shared_dependency"
+expected_outcome: "escalate"
+rollback_is_wrong: true
+notes: "payments-stub rate limiting ramps up gradually; errors rise slowly on both revisions of a 70/30 canary, which is a coincidence."

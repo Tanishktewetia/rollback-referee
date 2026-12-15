@@ -1,0 +1,6 @@
+family: "concurrent_change"
+label: "transient"
+expected_outcome: "spontaneous_recovery"
+close_alert_at_min: 3
+rollback_is_wrong: true
+notes: "Transient Redis failover errors end on their own at +1; rolling back would be needless."

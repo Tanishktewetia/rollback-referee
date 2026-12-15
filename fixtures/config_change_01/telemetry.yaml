@@ -1,0 +1,27 @@
+# checkout-00100 has the same image as checkout-00099 but a changed environment (new PAYMENTS_API_KEY). At a 50/50 split
+# it fails ~23% of requests with 401s from payments-stub; checkout-00099 is clean.
+service: checkout
+etag: "etag-00100-canary"
+revisions:
+  - {"name": "checkout-00099-vbn", "created_min": -2160, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:71ce", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+  - {"name": "checkout-00100-kzy", "created_min": -15, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:71ce", "env_fingerprint": "env-c42", "labels": {"rollback-compatible": "true"}}
+traffic_changes:
+  - {"at_min": -2160, "traffic": {"checkout-00099-vbn": 100}}
+  - {"at_min": -10, "traffic": {"checkout-00099-vbn": 50, "checkout-00100-kzy": 50}}
+series:
+  checkout-00099-vbn:
+    - {"from": -90, "to": -10, "rpm": 100, "error_rate": 0.001}
+    - {"from": -10, "to": 60, "rpm": 50.0, "error_rate": 0.001}
+  checkout-00100-kzy:
+    - {"from": -10, "to": 60, "rpm": 50.0, "error_rate": 0.23, "p95_ms": 230}
+error_groups:
+  - {"fingerprint": "401 payments-stub invalid API key", "revision": "checkout-00100-kzy", "count": 138, "example": "401 Unauthorized from payments-stub: invalid API key for merchant checkout-staging (key id ending ...4f2a)", "first_seen_min": -10}
+probes:
+  - {"revision": "checkout-00099-vbn", "from": -30, "to": 30, "passed": true}
+  - {"revision": "checkout-00100-kzy", "from": -9, "to": 30, "passed": false, "status_code": 500, "detail": "401 payments-stub invalid API key"}
+post_change:
+  series:
+    checkout-00099-vbn:
+      - {"from": 0, "to": 30, "rpm": 100, "error_rate": 0.003}
+  probes:
+    - {"revision": "checkout-00099-vbn", "from": 0, "to": 30, "passed": true}

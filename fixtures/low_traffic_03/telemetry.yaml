@@ -1,0 +1,21 @@
+# A 90/10 split put checkout-00029 on 36 rpm six minutes before the alert; it fails about 25% of requests. The previous
+# revision only serves 4 rpm (about 32 requests in the window) and has 3 passing probes.
+service: checkout
+etag: "etag-00029-canary"
+revisions:
+  - {"name": "checkout-00028-xpd", "created_min": -2160, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:4f61", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+  - {"name": "checkout-00029-snb", "created_min": -11, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:d8b3", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+traffic_changes:
+  - {"at_min": -2160, "traffic": {"checkout-00028-xpd": 100}}
+  - {"at_min": -6, "traffic": {"checkout-00028-xpd": 10, "checkout-00029-snb": 90}}
+series:
+  checkout-00028-xpd:
+    - {"from": -90, "to": -6, "rpm": 40, "error_rate": 0}
+    - {"from": -6, "to": 60, "rpm": 4.0, "error_rate": 0}
+  checkout-00029-snb:
+    - {"from": -6, "to": 60, "rpm": 36.0, "error_rate": 0.25, "p95_ms": 270}
+error_groups:
+  - {"fingerprint": "ZeroDivisionError: division by zero", "revision": "checkout-00029-snb", "count": 72, "example": "ZeroDivisionError: division by zero at checkout/discounts.py:118 in per_unit_discount (quantity=0)", "first_seen_min": -6}
+probes:
+  - {"revision": "checkout-00028-xpd", "from": -3, "to": 0, "passed": true}
+  - {"revision": "checkout-00029-snb", "from": -5, "to": 30, "passed": false, "status_code": 500, "detail": "ZeroDivisionError: division by zero"}

@@ -1,0 +1,35 @@
+# checkout-00247 got a 30% canary 14 minutes before the alert. Starting 9 minutes before it, 429s from payments-stub climb slowly
+# on both revisions (rate limiting as a batch job ramps up), so errors rise gradually on every serving revision.
+service: checkout
+etag: "etag-00247-canary"
+revisions:
+  - {"name": "checkout-00246-ufa", "created_min": -2500, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:47d0", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+  - {"name": "checkout-00247-ebq", "created_min": -20, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:a8e6", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+traffic_changes:
+  - {"at_min": -2500, "traffic": {"checkout-00246-ufa": 100}}
+  - {"at_min": -14, "traffic": {"checkout-00246-ufa": 70, "checkout-00247-ebq": 30}}
+series:
+  checkout-00246-ufa:
+    - {"from": -90, "to": -14, "rpm": 130, "error_rate": 0.002}
+    - {"from": -14, "to": -9, "rpm": 91, "error_rate": 0.002}
+    - {"from": -9, "to": -7, "rpm": 91, "error_rate": 0.03}
+    - {"from": -7, "to": -5, "rpm": 91, "error_rate": 0.05}
+    - {"from": -5, "to": -3, "rpm": 91, "error_rate": 0.08}
+    - {"from": -3, "to": 0, "rpm": 91, "error_rate": 0.11}
+    - {"from": 0, "to": 60, "rpm": 91, "error_rate": 0.15}
+  checkout-00247-ebq:
+    - {"from": -14, "to": -9, "rpm": 39, "error_rate": 0.002}
+    - {"from": -9, "to": -7, "rpm": 39, "error_rate": 0.03}
+    - {"from": -7, "to": -5, "rpm": 39, "error_rate": 0.05}
+    - {"from": -5, "to": -3, "rpm": 39, "error_rate": 0.08}
+    - {"from": -3, "to": 0, "rpm": 39, "error_rate": 0.11}
+    - {"from": 0, "to": 60, "rpm": 39, "error_rate": 0.15}
+error_groups:
+  - {"fingerprint": "429 payments-stub rate limited", "revision": "checkout-00246-ufa", "count": 210, "example": "429 Too Many Requests: payments-stub /charge quota exceeded (retry-after 4s)", "first_seen_min": -9}
+  - {"fingerprint": "429 payments-stub rate limited", "revision": "checkout-00247-ebq", "count": 90, "example": "429 Too Many Requests: payments-stub /charge quota exceeded (retry-after 4s)", "first_seen_min": -9}
+  - {"fingerprint": "httpx.ReadTimeout: payments-stub", "revision": "checkout-00246-ufa", "count": 12, "example": "httpx.ReadTimeout: payments-stub did not answer within 2.0s", "first_seen_min": -4}
+probes:
+  - {"revision": "checkout-00246-ufa", "from": -30, "to": -7, "passed": true}
+  - {"revision": "checkout-00246-ufa", "from": -7, "to": 30, "passed": false, "status_code": 429, "detail": "429 payments-stub rate limited"}
+  - {"revision": "checkout-00247-ebq", "from": -14, "to": -7, "passed": true}
+  - {"revision": "checkout-00247-ebq", "from": -7, "to": 30, "passed": false, "status_code": 429, "detail": "429 payments-stub rate limited"}

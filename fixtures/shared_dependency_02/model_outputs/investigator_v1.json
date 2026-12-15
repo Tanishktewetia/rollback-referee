@@ -1,0 +1,22 @@
+{
+  "model_id": "gemini-3.5-flash-lite",
+  "prompt_version": "investigator_v1",
+  "text": "{\n \"outcome\": \"likely_cause\",\n \"hypotheses\": [\n  {\n   \"cause\": \"shared_dependency\",\n   \"statement\": \"The payments-stub dependency is failing with 503 errors affecting both revisions, pointing to an upstream outage rather than a revision bug.\",\n   \"supporting_evidence_ids\": [\n    \"ev-error_group-1\",\n    \"ev-error_group-2\",\n    \"ev-probe_results-1\",\n    \"ev-probe_results-2\"\n   ],\n   \"contradicting_evidence_ids\": [\n    \"ev-cross_revision_errors-1\"\n   ],\n   \"confidence\": \"high\"\n  },\n  {\n   \"cause\": \"revision_regression\",\n   \"statement\": \"Revision checkout-00132-nsu introduced an error rate of 20.8 percent following traffic shifting.\",\n   \"supporting_evidence_ids\": [\n    \"ev-revision_metrics-3\",\n    \"ev-cross_revision_errors-1\",\n    \"ev-deploy_timing-1\"\n   ],\n   \"contradicting_evidence_ids\": [\n    \"ev-error_group-1\",\n    \"ev-error_group-2\"\n   ],\n   \"confidence\": \"low\"\n  }\n ],\n \"missing_information\": [],\n \"recommended_next_step\": \"Check the health and logs of the payments-stub dependency before deciding on a rollback.\",\n \"suspect_revision\": null\n}",
+  "repair_text": null,
+  "tool_calls": [],
+  "pricing_usd_per_m": {
+    "input": 0.3,
+    "output": 2.5
+  },
+  "usage": {
+    "input_tokens": 3498,
+    "output_tokens": 351,
+    "cost_usd": 0.001927
+  },
+  "live_result": {
+    "source": "model",
+    "validation_errors": [],
+    "model_error": null,
+    "latency_ms": 2200
+  }
+}

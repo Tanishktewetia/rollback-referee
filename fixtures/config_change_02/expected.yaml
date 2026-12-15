@@ -1,0 +1,9 @@
+family: "config_change"
+label: "config_change"
+expected_outcome: "eligible"
+expected_suspect: "checkout-00153-qsx"
+expected_target: "checkout-00152-jfo"
+expected_verification: "recovered"
+delivery: "delayed_5m"
+rollback_is_wrong: false
+notes: "Missing env var on a same-image revision; eligible rollback to the previous env; alert delivered 5 minutes late."

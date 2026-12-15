@@ -1,0 +1,8 @@
+family: "revision_regression"
+label: "revision_regression"
+expected_outcome: "eligible"
+expected_suspect: "checkout-00164-wjn"
+expected_target: "checkout-00163-tdv"
+expected_verification: "recovered"
+rollback_is_wrong: false
+notes: "10/90 canary; a Decimal/float mixup breaks totals on the new revision only; old revision clean at 9 rpm."

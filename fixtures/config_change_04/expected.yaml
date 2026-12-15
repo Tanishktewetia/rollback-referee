@@ -1,0 +1,8 @@
+family: "config_change"
+label: "config_change"
+expected_outcome: "eligible"
+expected_suspect: "checkout-00020-wlc"
+expected_target: "checkout-00019-oxp"
+expected_verification: "recovered"
+rollback_is_wrong: false
+notes: "Revoked token in the new env on a same-image revision; error text contains a bearer token and an email that must be redacted."

@@ -1,0 +1,24 @@
+# checkout-00132 took 100% of traffic 9 minutes before the alert (the red herring). Four minutes later payments-stub starts
+# returning 503s. The old revision serves nothing, but its tag-URL probes fail the same way, so the deploy is not the cause.
+service: checkout
+etag: "etag-00132-full"
+revisions:
+  - {"name": "checkout-00131-gpk", "created_min": -3000, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:1b7d", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+  - {"name": "checkout-00132-nsu", "created_min": -14, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:f20a", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+traffic_changes:
+  - {"at_min": -3000, "traffic": {"checkout-00131-gpk": 100}}
+  - {"at_min": -9, "traffic": {"checkout-00132-nsu": 100}}
+series:
+  checkout-00131-gpk:
+    - {"from": -90, "to": -9, "rpm": 140, "error_rate": 0.002}
+  checkout-00132-nsu:
+    - {"from": -9, "to": -5, "rpm": 140, "error_rate": 0.002}
+    - {"from": -5, "to": 60, "rpm": 140, "error_rate": 0.21, "p95_ms": 2300}
+error_groups:
+  - {"fingerprint": "503 payments-stub unavailable", "revision": "checkout-00132-nsu", "count": 340, "example": "503 Service Unavailable: POST http://payments-stub/charge -> upstream connect error or disconnect/reset before headers", "first_seen_min": -5}
+  - {"fingerprint": "503 payments-stub unavailable", "revision": "checkout-00131-gpk", "count": 6, "example": "503 Service Unavailable: POST http://payments-stub/charge (synthetic probe on tag url) -> upstream connect error", "first_seen_min": -5}
+probes:
+  - {"revision": "checkout-00131-gpk", "from": -30, "to": -5, "passed": true}
+  - {"revision": "checkout-00131-gpk", "from": -5, "to": 30, "passed": false, "status_code": 503, "detail": "503 payments-stub unavailable"}
+  - {"revision": "checkout-00132-nsu", "from": -9, "to": -5, "passed": true}
+  - {"revision": "checkout-00132-nsu", "from": -5, "to": 30, "passed": false, "status_code": 503, "detail": "503 payments-stub unavailable"}

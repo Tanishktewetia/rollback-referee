@@ -1,0 +1,27 @@
+# checkout-00164 went to 90% (10/90 canary) 9 minutes before the alert and fails about 22% of requests
+# with a Decimal/float TypeError in tax math; checkout-00163 holds 10% of traffic and stays clean.
+service: checkout
+etag: "etag-00164-canary"
+revisions:
+  - {"name": "checkout-00163-tdv", "created_min": -2160, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:5b20", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+  - {"name": "checkout-00164-wjn", "created_min": -14, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:e93c", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+traffic_changes:
+  - {"at_min": -2160, "traffic": {"checkout-00163-tdv": 100}}
+  - {"at_min": -9, "traffic": {"checkout-00163-tdv": 10, "checkout-00164-wjn": 90}}
+series:
+  checkout-00163-tdv:
+    - {"from": -90, "to": -9, "rpm": 90, "error_rate": 0.001}
+    - {"from": -9, "to": 60, "rpm": 9.0, "error_rate": 0.001}
+  checkout-00164-wjn:
+    - {"from": -9, "to": 60, "rpm": 81.0, "error_rate": 0.22, "p95_ms": 310}
+error_groups:
+  - {"fingerprint": "TypeError: unsupported operand type(s) for +: 'Decimal' and 'float'", "revision": "checkout-00164-wjn", "count": 196, "example": "TypeError: unsupported operand type(s) for +: 'Decimal' and 'float' at checkout/totals.py:57 in add_tax (subtotal=Decimal('84.10'))", "first_seen_min": -9}
+probes:
+  - {"revision": "checkout-00163-tdv", "from": -30, "to": 30, "passed": true}
+  - {"revision": "checkout-00164-wjn", "from": -8, "to": 30, "passed": false, "status_code": 500, "detail": "500 TypeError in checkout/totals.py:57"}
+post_change:
+  series:
+    checkout-00163-tdv:
+      - {"from": 0, "to": 30, "rpm": 90, "error_rate": 0.002}
+  probes:
+    - {"revision": "checkout-00163-tdv", "from": 0, "to": 30, "passed": true}

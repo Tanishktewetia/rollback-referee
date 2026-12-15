@@ -1,0 +1,23 @@
+# checkout-00356 took 50% of traffic 10 minutes before the alert; some errors are visible in logs, but the Cloud Monitoring
+# request-metrics read fails entirely, so no error rates exist at all.
+service: checkout
+etag: "etag-00356-canary"
+revisions:
+  - {"name": "checkout-00355-tau", "created_min": -2160, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:2e86", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+  - {"name": "checkout-00356-gwr", "created_min": -16, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:9bc1", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+traffic_changes:
+  - {"at_min": -2160, "traffic": {"checkout-00355-tau": 100}}
+  - {"at_min": -10, "traffic": {"checkout-00355-tau": 50, "checkout-00356-gwr": 50}}
+series:
+  checkout-00355-tau:
+    - {"from": -90, "to": -10, "rpm": 100, "error_rate": 0.001}
+    - {"from": -10, "to": 60, "rpm": 50.0, "error_rate": 0.001}
+  checkout-00356-gwr:
+    - {"from": -10, "to": 60, "rpm": 50.0, "error_rate": 0.11, "p95_ms": 240}
+error_groups:
+  - {"fingerprint": "AttributeError: 'NoneType' has no 'strip'", "revision": "checkout-00356-gwr", "count": 80, "example": "AttributeError: 'NoneType' object has no attribute 'strip' at checkout/address.py:27 in normalize_zip", "first_seen_min": -10}
+probes:
+  - {"revision": "checkout-00355-tau", "from": -30, "to": 30, "passed": true}
+  - {"revision": "checkout-00356-gwr", "from": -9, "to": 30, "passed": false, "status_code": 500, "detail": "AttributeError"}
+failures:
+  series: true

@@ -1,0 +1,8 @@
+family: "config_change"
+label: "config_change"
+expected_outcome: "eligible"
+expected_suspect: "checkout-00100-kzy"
+expected_target: "checkout-00099-vbn"
+expected_verification: "recovered"
+rollback_is_wrong: false
+notes: "Same image digest, new env fingerprint: a bad API key on the new revision only; rollback to the old env is eligible."

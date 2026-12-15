@@ -1,0 +1,9 @@
+family: "revision_regression"
+label: "revision_regression"
+expected_outcome: "eligible"
+expected_suspect: "checkout-00119-hzr"
+expected_target: "checkout-00118-qmt"
+expected_verification: "recovered"
+delivery: "duplicate"
+rollback_is_wrong: false
+notes: "25/75 canary; errors only on the new revision from a null currency bug; the old revision is clean. Alert delivered twice."

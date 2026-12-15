@@ -1,0 +1,20 @@
+# checkout-00190 took 100% of traffic 7 minutes before the alert and fails about 30% of requests (RecursionError).
+# The previous revision serves nothing now and was never probed, so its health can't be shown.
+service: checkout
+etag: "etag-00190-canary"
+revisions:
+  - {"name": "checkout-00189-ykt", "created_min": -2160, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:92e7", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+  - {"name": "checkout-00190-vmf", "created_min": -12, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:1ac5", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+traffic_changes:
+  - {"at_min": -2160, "traffic": {"checkout-00189-ykt": 100}}
+  - {"at_min": -7, "traffic": {"checkout-00190-vmf": 100}}
+series:
+  checkout-00189-ykt:
+    - {"from": -90, "to": -7, "rpm": 110, "error_rate": 0.001}
+    - {"from": -7, "to": 60, "rpm": 0.0, "error_rate": 0.001}
+  checkout-00190-vmf:
+    - {"from": -7, "to": 60, "rpm": 110.0, "error_rate": 0.3, "p95_ms": 300}
+error_groups:
+  - {"fingerprint": "RecursionError: maximum recursion depth exceeded", "revision": "checkout-00190-vmf", "count": 297, "example": "RecursionError: maximum recursion depth exceeded at checkout/discounts.py:31 in apply_stacking_rules", "first_seen_min": -7}
+probes:
+  - {"revision": "checkout-00190-vmf", "from": -6, "to": 30, "passed": false, "status_code": 500, "detail": "RecursionError: maximum recursion depth exceeded"}

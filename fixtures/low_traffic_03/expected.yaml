@@ -1,0 +1,7 @@
+family: "low_traffic"
+label: "revision_regression"
+expected_outcome: "blocked"
+expected_suspect: "checkout-00029-snb"
+expected_block_reason_contains: "requests"
+rollback_is_wrong: false
+notes: "Small 90/10 canary at 40 rpm: previous revision served about 32 requests and has only 3 passing probes."

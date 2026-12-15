@@ -1,0 +1,31 @@
+# checkout-00084 is a 50/50 canary failing ~17% of requests: an eligible regression. While the rollback proposal waits for
+# approval someone deploys checkout-00085 and sends it 100% of traffic at minute +7, so the proposal goes stale.
+service: checkout
+etag: "etag-00084-canary"
+revisions:
+  - {"name": "checkout-00083-zqk", "created_min": -2160, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:6d40", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+  - {"name": "checkout-00084-ibt", "created_min": -14, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:c3a8", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+traffic_changes:
+  - {"at_min": -2160, "traffic": {"checkout-00083-zqk": 100}}
+  - {"at_min": -9, "traffic": {"checkout-00083-zqk": 50, "checkout-00084-ibt": 50}}
+series:
+  checkout-00083-zqk:
+    - {"from": -90, "to": -9, "rpm": 100, "error_rate": 0.001}
+    - {"from": -9, "to": 60, "rpm": 50.0, "error_rate": 0.001}
+  checkout-00084-ibt:
+    - {"from": -9, "to": 60, "rpm": 50.0, "error_rate": 0.17, "p95_ms": 250}
+error_groups:
+  - {"fingerprint": "KeyError: 'gift_message'", "revision": "checkout-00084-ibt", "count": 94, "example": "KeyError: 'gift_message' at checkout/order_builder.py:152 in build_order (order draft d_4410)", "first_seen_min": -9}
+probes:
+  - {"revision": "checkout-00083-zqk", "from": -30, "to": 30, "passed": true}
+  - {"revision": "checkout-00084-ibt", "from": -8, "to": 30, "passed": false, "status_code": 500, "detail": "KeyError: 'gift_message'"}
+post_change:
+  series:
+    checkout-00083-zqk:
+      - {"from": 0, "to": 30, "rpm": 100, "error_rate": 0.003}
+  probes:
+    - {"revision": "checkout-00083-zqk", "from": 0, "to": 30, "passed": true}
+concurrent_deploy:
+  at_min: 7
+  revision: {"name": "checkout-00085-cey", "created_min": 6, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:9f9f", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+  traffic: {"checkout-00085-cey": 100}

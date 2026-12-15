@@ -1,0 +1,8 @@
+family: "low_traffic"
+label: "revision_regression"
+expected_outcome: "blocked"
+expected_suspect: "checkout-00316-agl"
+expected_block_reason_contains: "requests"
+delivery: "delayed_5m"
+rollback_is_wrong: false
+notes: "Night-time regression at 15 rpm total; previous revision under 50 requests and fewer than 5 passing probes; alert delivered 5 minutes late."

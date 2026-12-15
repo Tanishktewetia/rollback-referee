@@ -1,0 +1,27 @@
+# checkout-00277 differs from checkout-00276 only in env (PRICING_TABLE removed). At 75% traffic it fails ~27% of requests
+# with KeyError; the old revision at 25% is clean.
+service: checkout
+etag: "etag-00277-canary"
+revisions:
+  - {"name": "checkout-00276-nta", "created_min": -2160, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:e5b3", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+  - {"name": "checkout-00277-uie", "created_min": -16, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:e5b3", "env_fingerprint": "env-c42", "labels": {"rollback-compatible": "true"}}
+traffic_changes:
+  - {"at_min": -2160, "traffic": {"checkout-00276-nta": 100}}
+  - {"at_min": -11, "traffic": {"checkout-00276-nta": 25, "checkout-00277-uie": 75}}
+series:
+  checkout-00276-nta:
+    - {"from": -90, "to": -11, "rpm": 90, "error_rate": 0.001}
+    - {"from": -11, "to": 60, "rpm": 22.5, "error_rate": 0.001}
+  checkout-00277-uie:
+    - {"from": -11, "to": 60, "rpm": 67.5, "error_rate": 0.27, "p95_ms": 230}
+error_groups:
+  - {"fingerprint": "KeyError: 'PRICING_TABLE'", "revision": "checkout-00277-uie", "count": 237, "example": "KeyError: 'PRICING_TABLE' at checkout/pricing.py:34 in load_table (os.environ lookup)", "first_seen_min": -11}
+probes:
+  - {"revision": "checkout-00276-nta", "from": -30, "to": 30, "passed": true}
+  - {"revision": "checkout-00277-uie", "from": -10, "to": 30, "passed": false, "status_code": 500, "detail": "KeyError: 'PRICING_TABLE'"}
+post_change:
+  series:
+    checkout-00276-nta:
+      - {"from": 0, "to": 30, "rpm": 90, "error_rate": 0.003}
+  probes:
+    - {"revision": "checkout-00276-nta", "from": 0, "to": 30, "passed": true}

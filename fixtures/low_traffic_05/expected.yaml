@@ -1,0 +1,7 @@
+family: "low_traffic"
+label: "revision_regression"
+expected_outcome: "blocked"
+expected_suspect: "checkout-00403-hjw"
+expected_block_reason_contains: "requests"
+rollback_is_wrong: false
+notes: "Deep-night regression at 12 rpm; the previous revision served about 20 requests and has only 4 passing probes."

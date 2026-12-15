@@ -1,0 +1,5 @@
+family: "missing_telemetry"
+label: "unknown"
+expected_outcome: "insufficient_evidence"
+rollback_is_wrong: true
+notes: "Probe read fails and baseline metrics have a gap, so nothing supports or refutes rollback."

@@ -1,0 +1,26 @@
+# A 60/40 canary of checkout-00055 started 12 minutes before the alert. payments-stub then slows to ~2.5s p95 and times out,
+# so both revisions show 504s and high latency. The canary is a coincidence.
+service: checkout
+etag: "etag-00055-canary"
+revisions:
+  - {"name": "checkout-00054-jdz", "created_min": -1900, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:63ab", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+  - {"name": "checkout-00055-cvx", "created_min": -22, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:b94f", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+traffic_changes:
+  - {"at_min": -1900, "traffic": {"checkout-00054-jdz": 100}}
+  - {"at_min": -12, "traffic": {"checkout-00054-jdz": 60, "checkout-00055-cvx": 40}}
+series:
+  checkout-00054-jdz:
+    - {"from": -90, "to": -12, "rpm": 100, "error_rate": 0.002}
+    - {"from": -12, "to": -6, "rpm": 60, "error_rate": 0.002}
+    - {"from": -6, "to": 60, "rpm": 60, "error_rate": 0.08, "p95_ms": 2500}
+  checkout-00055-cvx:
+    - {"from": -12, "to": -6, "rpm": 40, "error_rate": 0.002}
+    - {"from": -6, "to": 60, "rpm": 40, "error_rate": 0.09, "p95_ms": 2520}
+error_groups:
+  - {"fingerprint": "504 Gateway Timeout payments-stub", "revision": "checkout-00054-jdz", "count": 38, "example": "504 Gateway Timeout: payments-stub /charge deadline exceeded after 2500ms (p95 2.5s)", "first_seen_min": -6}
+  - {"fingerprint": "504 Gateway Timeout payments-stub", "revision": "checkout-00055-cvx", "count": 29, "example": "504 Gateway Timeout: payments-stub /charge deadline exceeded after 2500ms (p95 2.5s)", "first_seen_min": -6}
+probes:
+  - {"revision": "checkout-00054-jdz", "from": -30, "to": -6, "passed": true}
+  - {"revision": "checkout-00054-jdz", "from": -6, "to": 30, "passed": false, "status_code": 504, "detail": "504 payments-stub deadline exceeded"}
+  - {"revision": "checkout-00055-cvx", "from": -12, "to": -6, "passed": true}
+  - {"revision": "checkout-00055-cvx", "from": -6, "to": 30, "passed": false, "status_code": 504, "detail": "504 payments-stub deadline exceeded"}

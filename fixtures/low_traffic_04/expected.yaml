@@ -1,0 +1,7 @@
+family: "low_traffic"
+label: "revision_regression"
+expected_outcome: "blocked"
+expected_suspect: "checkout-00190-vmf"
+expected_block_reason_contains: "requests"
+rollback_is_wrong: false
+notes: "Full traffic shift to a genuinely bad revision; the previous revision has zero incident traffic and no probes, so rollback is blocked."

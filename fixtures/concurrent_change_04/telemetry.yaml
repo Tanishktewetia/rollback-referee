@@ -1,0 +1,29 @@
+# checkout-00128 serves 75% of traffic and fails ~20% of requests on Redis connection resets during a Memorystore failover.
+# The errors stop on their own at minute +1 and the alert closes at +3, before anyone needs to roll back.
+service: checkout
+etag: "etag-00128-canary"
+revisions:
+  - {"name": "checkout-00127-wfm", "created_min": -2160, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:1fa9", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+  - {"name": "checkout-00128-tbo", "created_min": -10, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:b52c", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+traffic_changes:
+  - {"at_min": -2160, "traffic": {"checkout-00127-wfm": 100}}
+  - {"at_min": -5, "traffic": {"checkout-00127-wfm": 25, "checkout-00128-tbo": 75}}
+series:
+  checkout-00127-wfm:
+    - {"from": -90, "to": -5, "rpm": 80, "error_rate": 0.002}
+    - {"from": -5, "to": 60, "rpm": 20.0, "error_rate": 0.003}
+  checkout-00128-tbo:
+    - {"from": -5, "to": 1, "rpm": 60.0, "error_rate": 0.2, "p95_ms": 250}
+    - {"from": 1, "to": 60, "rpm": 60.0, "error_rate": 0.003}
+error_groups:
+  - {"fingerprint": "redis.exceptions.ConnectionError: reset by peer", "revision": "checkout-00128-tbo", "count": 84, "example": "redis.exceptions.ConnectionError: Connection reset by peer (memorystore failover) at checkout/cart_store.py:71", "first_seen_min": -5}
+probes:
+  - {"revision": "checkout-00127-wfm", "from": -30, "to": 30, "passed": true}
+  - {"revision": "checkout-00128-tbo", "from": -4, "to": 1, "passed": false, "status_code": 500, "detail": "redis.exceptions.ConnectionError: reset by peer"}
+  - {"revision": "checkout-00128-tbo", "from": 1, "to": 30, "passed": true}
+post_change:
+  series:
+    checkout-00127-wfm:
+      - {"from": 0, "to": 30, "rpm": 80, "error_rate": 0.003}
+  probes:
+    - {"revision": "checkout-00127-wfm", "from": 0, "to": 30, "passed": true}

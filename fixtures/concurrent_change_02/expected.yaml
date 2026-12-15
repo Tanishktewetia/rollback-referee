@@ -1,0 +1,7 @@
+family: "concurrent_change"
+label: "revision_regression"
+expected_outcome: "stale"
+expected_suspect: "checkout-00197-dpv"
+expected_target: "checkout-00196-sgo"
+rollback_is_wrong: false
+notes: "Eligible regression, but a concurrent canary deploy changes the traffic config at +8 while the proposal waits."

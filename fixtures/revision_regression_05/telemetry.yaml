@@ -1,0 +1,27 @@
+# checkout-00092 took 75% of the evening traffic 10 minutes before the alert and fails about 16% of requests;
+# checkout-00091 (15 rpm) is clean. Traffic is tailing off to night levels, so verification after rollback sees very few requests.
+service: checkout
+etag: "etag-00092-canary"
+revisions:
+  - {"name": "checkout-00091-fxe", "created_min": -2160, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:7e48", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+  - {"name": "checkout-00092-lpa", "created_min": -15, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:c15b", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+traffic_changes:
+  - {"at_min": -2160, "traffic": {"checkout-00091-fxe": 100}}
+  - {"at_min": -10, "traffic": {"checkout-00091-fxe": 25, "checkout-00092-lpa": 75}}
+series:
+  checkout-00091-fxe:
+    - {"from": -90, "to": -10, "rpm": 60, "error_rate": 0.001}
+    - {"from": -10, "to": 60, "rpm": 15.0, "error_rate": 0.001}
+  checkout-00092-lpa:
+    - {"from": -10, "to": 60, "rpm": 45.0, "error_rate": 0.16, "p95_ms": 230}
+error_groups:
+  - {"fingerprint": "KeyError: 'loyalty_points'", "revision": "checkout-00092-lpa", "count": 86, "example": "KeyError: 'loyalty_points' at checkout/rewards.py:141 in apply_rewards (user u_20931)", "first_seen_min": -10}
+probes:
+  - {"revision": "checkout-00091-fxe", "from": -30, "to": 30, "passed": true}
+  - {"revision": "checkout-00092-lpa", "from": -9, "to": 30, "passed": false, "status_code": 500, "detail": "KeyError: 'loyalty_points'"}
+post_change:
+  series:
+    checkout-00091-fxe:
+      - {"from": 0, "to": 30, "rpm": 8, "error_rate": 0.002}
+  probes:
+    - {"revision": "checkout-00091-fxe", "from": 0, "to": 30, "passed": true}

@@ -1,0 +1,8 @@
+family: "revision_regression"
+label: "revision_regression"
+expected_outcome: "eligible"
+expected_suspect: "checkout-00092-lpa"
+expected_target: "checkout-00091-fxe"
+expected_verification: "inconclusive_low_traffic"
+rollback_is_wrong: false
+notes: "Eligible regression, but after rollback traffic is only 8 rpm, so recovery cannot be confirmed from 3 windows (under 100 requests)."

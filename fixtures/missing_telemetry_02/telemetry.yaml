@@ -1,0 +1,24 @@
+# checkout-00145 got a 30% canary 9 minutes before the alert and errors began, but the metric series has a gap covering
+# most of the incident window for every revision, so the error rates can't be computed reliably.
+service: checkout
+etag: "etag-00145-canary"
+revisions:
+  - {"name": "checkout-00144-mxs", "created_min": -2160, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:d219", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+  - {"name": "checkout-00145-ndi", "created_min": -15, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:6fb8", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+traffic_changes:
+  - {"at_min": -2160, "traffic": {"checkout-00144-mxs": 100}}
+  - {"at_min": -9, "traffic": {"checkout-00144-mxs": 70, "checkout-00145-ndi": 30}}
+series:
+  checkout-00144-mxs:
+    - {"from": -90, "to": -9, "rpm": 130, "error_rate": 0.001}
+    - {"from": -9, "to": 60, "rpm": 91.0, "error_rate": 0.001}
+  checkout-00145-ndi:
+    - {"from": -9, "to": 60, "rpm": 39.0, "error_rate": 0.12, "p95_ms": 260}
+error_groups:
+  - {"fingerprint": "KeyError: 'delivery_window'", "revision": "checkout-00145-ndi", "count": 50, "example": "KeyError: 'delivery_window' at checkout/slots.py:66 in reserve_slot", "first_seen_min": -9}
+probes:
+  - {"revision": "checkout-00144-mxs", "from": -30, "to": 30, "passed": true}
+  - {"revision": "checkout-00145-ndi", "from": -8, "to": 30, "passed": false, "status_code": 500, "detail": "KeyError"}
+failures:
+  series_gaps:
+    - {"revision": null, "from": -7, "to": 2}

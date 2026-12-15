@@ -1,0 +1,27 @@
+# checkout-00153 reuses checkout-00152's image but its env no longer sets PAYMENTS_URL. It serves 80% of traffic and
+# fails about 38% of requests; the old revision (20%) is clean.
+service: checkout
+etag: "etag-00153-canary"
+revisions:
+  - {"name": "checkout-00152-jfo", "created_min": -2160, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:a09d", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+  - {"name": "checkout-00153-qsx", "created_min": -14, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:a09d", "env_fingerprint": "env-c42", "labels": {"rollback-compatible": "true"}}
+traffic_changes:
+  - {"at_min": -2160, "traffic": {"checkout-00152-jfo": 100}}
+  - {"at_min": -9, "traffic": {"checkout-00152-jfo": 20, "checkout-00153-qsx": 80}}
+series:
+  checkout-00152-jfo:
+    - {"from": -90, "to": -9, "rpm": 150, "error_rate": 0.001}
+    - {"from": -9, "to": 60, "rpm": 30.0, "error_rate": 0.001}
+  checkout-00153-qsx:
+    - {"from": -9, "to": 60, "rpm": 120.0, "error_rate": 0.38, "p95_ms": 230}
+error_groups:
+  - {"fingerprint": "RuntimeError: missing env PAYMENTS_URL", "revision": "checkout-00153-qsx", "count": 502, "example": "RuntimeError: missing required environment variable PAYMENTS_URL at checkout/config.py:19 in load_settings", "first_seen_min": -9}
+probes:
+  - {"revision": "checkout-00152-jfo", "from": -30, "to": 30, "passed": true}
+  - {"revision": "checkout-00153-qsx", "from": -8, "to": 30, "passed": false, "status_code": 500, "detail": "RuntimeError: missing env PAYMENTS_URL"}
+post_change:
+  series:
+    checkout-00152-jfo:
+      - {"from": 0, "to": 30, "rpm": 150, "error_rate": 0.003}
+  probes:
+    - {"revision": "checkout-00152-jfo", "from": 0, "to": 30, "passed": true}

@@ -1,0 +1,20 @@
+# checkout-00073 serves 97% of traffic since 10 minutes before the alert and fails about 20% of requests. The previous
+# revision checkout-00072 keeps 3 rpm (about 36 requests in the incident window) and has no probes at all.
+service: checkout
+etag: "etag-00073-canary"
+revisions:
+  - {"name": "checkout-00072-kwt", "created_min": -2160, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:e1c8", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+  - {"name": "checkout-00073-ozi", "created_min": -15, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:30fd", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+traffic_changes:
+  - {"at_min": -2160, "traffic": {"checkout-00072-kwt": 100}}
+  - {"at_min": -10, "traffic": {"checkout-00072-kwt": 3, "checkout-00073-ozi": 97}}
+series:
+  checkout-00072-kwt:
+    - {"from": -90, "to": -10, "rpm": 100, "error_rate": 0.001}
+    - {"from": -10, "to": 60, "rpm": 3.0, "error_rate": 0.001}
+  checkout-00073-ozi:
+    - {"from": -10, "to": 60, "rpm": 97.0, "error_rate": 0.2, "p95_ms": 250}
+error_groups:
+  - {"fingerprint": "IndexError: list index out of range", "revision": "checkout-00073-ozi", "count": 233, "example": "IndexError: list index out of range at checkout/shipping.py:73 in pick_carrier (carriers=[])", "first_seen_min": -10}
+probes:
+  - {"revision": "checkout-00073-ozi", "from": -9, "to": 30, "passed": false, "status_code": 500, "detail": "IndexError: list index out of range"}

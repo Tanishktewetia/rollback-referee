@@ -1,0 +1,29 @@
+# checkout-00208 got 50% of traffic 11 minutes before the alert and fails about 13% of requests on SKU validation.
+# Rolling back fixes the code path but a cache poisoned by the bad revision keeps checkout-00207 failing afterwards.
+service: checkout
+etag: "etag-00208-canary"
+revisions:
+  - {"name": "checkout-00207-bnd", "created_min": -2160, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:a3f9", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+  - {"name": "checkout-00208-wkc", "created_min": -18, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:0d62", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+traffic_changes:
+  - {"at_min": -2160, "traffic": {"checkout-00207-bnd": 100}}
+  - {"at_min": -11, "traffic": {"checkout-00207-bnd": 50, "checkout-00208-wkc": 50}}
+series:
+  checkout-00207-bnd:
+    - {"from": -90, "to": -11, "rpm": 120, "error_rate": 0.001}
+    - {"from": -11, "to": 60, "rpm": 60.0, "error_rate": 0.001}
+  checkout-00208-wkc:
+    - {"from": -11, "to": 60, "rpm": 60.0, "error_rate": 0.13, "p95_ms": 280}
+error_groups:
+  - {"fingerprint": "pydantic ValidationError: CartItem.sku", "revision": "checkout-00208-wkc", "count": 101, "example": "pydantic.error_wrappers.ValidationError: 1 validation error for CartItem sku: string does not match regex '^[A-Z]{3}-\\d{6}$' (value 'sku_77412')", "first_seen_min": -11}
+probes:
+  - {"revision": "checkout-00207-bnd", "from": -30, "to": 30, "passed": true}
+  - {"revision": "checkout-00208-wkc", "from": -10, "to": 30, "passed": false, "status_code": 500, "detail": "pydantic ValidationError: CartItem.sku"}
+post_change:
+  series:
+    checkout-00207-bnd:
+      - {"from": 0, "to": 30, "rpm": 120, "error_rate": 0.09, "p95_ms": 420}
+  probes:
+    - {"revision": "checkout-00207-bnd", "from": 0, "to": 30, "passed": false, "status_code": 500, "detail": "500 CartCacheError: cached cart blob failed schema check (cart:v2)"}
+  error_groups:
+    - {"fingerprint": "CartCacheError: cart:v2", "revision": "checkout-00207-bnd", "count": 130, "example": "CartCacheError: cached cart blob for c_55120 failed schema check (written by checkout-00208-wkc)", "first_seen_min": 0}

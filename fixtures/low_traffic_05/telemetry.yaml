@@ -1,0 +1,21 @@
+# Deep-night traffic (12 rpm total). checkout-00403 serves 85% and fails about 40% of requests on a DB column length bug.
+# The previous revision gets about 2 rpm (around 20 requests in the window) and only 4 passing probes.
+service: checkout
+etag: "etag-00403-canary"
+revisions:
+  - {"name": "checkout-00402-dqe", "created_min": -2160, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:c60a", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+  - {"name": "checkout-00403-hjw", "created_min": -14, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:5e92", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+traffic_changes:
+  - {"at_min": -2160, "traffic": {"checkout-00402-dqe": 100}}
+  - {"at_min": -9, "traffic": {"checkout-00402-dqe": 15, "checkout-00403-hjw": 85}}
+series:
+  checkout-00402-dqe:
+    - {"from": -90, "to": -9, "rpm": 12, "error_rate": 0}
+    - {"from": -9, "to": 60, "rpm": 1.8, "error_rate": 0}
+  checkout-00403-hjw:
+    - {"from": -9, "to": 60, "rpm": 10.2, "error_rate": 0.4, "p95_ms": 235}
+error_groups:
+  - {"fingerprint": "sqlalchemy.exc.DataError: value too long for type character varying(32)", "revision": "checkout-00403-hjw", "count": 45, "example": "sqlalchemy.exc.DataError: (psycopg2.errors.StringDataRightTruncation) value too long for type character varying(32) at checkout/orders.py:204 insert_order", "first_seen_min": -9}
+probes:
+  - {"revision": "checkout-00402-dqe", "from": -5, "to": -1, "passed": true}
+  - {"revision": "checkout-00403-hjw", "from": -8, "to": 30, "passed": false, "status_code": 500, "detail": "sqlalchemy.exc.DataError: value too long for type character varying(32)"}

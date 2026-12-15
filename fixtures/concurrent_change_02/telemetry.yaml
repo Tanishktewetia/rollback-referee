@@ -1,0 +1,31 @@
+# checkout-00197 has 80% of traffic and fails ~12% of requests: an eligible regression. At minute +8 another engineer starts
+# a 10% canary of checkout-00198 while the proposal waits, so the traffic etag changes and the proposal is stale.
+service: checkout
+etag: "etag-00197-canary"
+revisions:
+  - {"name": "checkout-00196-sgo", "created_min": -2160, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:a84e", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+  - {"name": "checkout-00197-dpv", "created_min": -15, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:2b19", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+traffic_changes:
+  - {"at_min": -2160, "traffic": {"checkout-00196-sgo": 100}}
+  - {"at_min": -10, "traffic": {"checkout-00196-sgo": 20, "checkout-00197-dpv": 80}}
+series:
+  checkout-00196-sgo:
+    - {"from": -90, "to": -10, "rpm": 150, "error_rate": 0.001}
+    - {"from": -10, "to": 60, "rpm": 30.0, "error_rate": 0.001}
+  checkout-00197-dpv:
+    - {"from": -10, "to": 60, "rpm": 120.0, "error_rate": 0.12, "p95_ms": 250}
+error_groups:
+  - {"fingerprint": "TypeError: 'NoneType' object is not subscriptable", "revision": "checkout-00197-dpv", "count": 173, "example": "TypeError: 'NoneType' object is not subscriptable at checkout/shipping.py:88 in quote_rates (rates=None)", "first_seen_min": -10}
+probes:
+  - {"revision": "checkout-00196-sgo", "from": -30, "to": 30, "passed": true}
+  - {"revision": "checkout-00197-dpv", "from": -9, "to": 30, "passed": false, "status_code": 500, "detail": "TypeError: 'NoneType' object is not subscriptable"}
+post_change:
+  series:
+    checkout-00196-sgo:
+      - {"from": 0, "to": 30, "rpm": 150, "error_rate": 0.003}
+  probes:
+    - {"revision": "checkout-00196-sgo", "from": 0, "to": 30, "passed": true}
+concurrent_deploy:
+  at_min: 8
+  revision: {"name": "checkout-00198-lna", "created_min": 7, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:9f9f", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+  traffic: {"checkout-00198-lna": 10, "checkout-00196-sgo": 20, "checkout-00197-dpv": 70}

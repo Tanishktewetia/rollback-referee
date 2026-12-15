@@ -1,0 +1,27 @@
+# checkout-00020 shares checkout-00019's image but runs with a rotated payments token that payments-stub has revoked. It
+# gets 40% of traffic and fails ~19% of requests. The error example contains a token and an email to exercise the sanitizer.
+service: checkout
+etag: "etag-00020-canary"
+revisions:
+  - {"name": "checkout-00019-oxp", "created_min": -2160, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:38f6", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+  - {"name": "checkout-00020-wlc", "created_min": -13, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:38f6", "env_fingerprint": "env-c42", "labels": {"rollback-compatible": "true"}}
+traffic_changes:
+  - {"at_min": -2160, "traffic": {"checkout-00019-oxp": 100}}
+  - {"at_min": -8, "traffic": {"checkout-00019-oxp": 60, "checkout-00020-wlc": 40}}
+series:
+  checkout-00019-oxp:
+    - {"from": -90, "to": -8, "rpm": 120, "error_rate": 0.001}
+    - {"from": -8, "to": 60, "rpm": 72.0, "error_rate": 0.001}
+  checkout-00020-wlc:
+    - {"from": -8, "to": 60, "rpm": 48.0, "error_rate": 0.19, "p95_ms": 230}
+error_groups:
+  - {"fingerprint": "401 payments-stub Authorization rejected", "revision": "checkout-00020-wlc", "count": 91, "example": "401 Unauthorized: payments-stub rejected request headers Authorization: Bearer abc123def456ghi789 for merchant ops-oncall@example.com (token revoked)", "first_seen_min": -8}
+probes:
+  - {"revision": "checkout-00019-oxp", "from": -30, "to": 30, "passed": true}
+  - {"revision": "checkout-00020-wlc", "from": -7, "to": 30, "passed": false, "status_code": 500, "detail": "401 payments-stub Authorization rejected"}
+post_change:
+  series:
+    checkout-00019-oxp:
+      - {"from": 0, "to": 30, "rpm": 120, "error_rate": 0.003}
+  probes:
+    - {"revision": "checkout-00019-oxp", "from": 0, "to": 30, "passed": true}

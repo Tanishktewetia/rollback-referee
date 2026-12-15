@@ -1,0 +1,7 @@
+family: "concurrent_change"
+label: "revision_regression"
+expected_outcome: "stale"
+expected_suspect: "checkout-00084-ibt"
+expected_target: "checkout-00083-zqk"
+rollback_is_wrong: false
+notes: "Eligible regression, but a new revision with a fix takes 100% of traffic at +7 while the proposal waits, so the proposal must go stale."

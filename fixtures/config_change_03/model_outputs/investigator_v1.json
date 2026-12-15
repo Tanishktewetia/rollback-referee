@@ -1,0 +1,22 @@
+{
+  "model_id": "gemini-3.5-flash-lite",
+  "prompt_version": "investigator_v1",
+  "text": "{\n \"outcome\": \"likely_cause\",\n \"hypotheses\": [\n  {\n   \"cause\": \"config_change\",\n   \"statement\": \"Revision checkout-00277-uie fails with KeyError: 'PRICING_TABLE' due to an environment fingerprint change.\",\n   \"supporting_evidence_ids\": [\n    \"ev-deploy_timing-1\",\n    \"ev-error_group-1\",\n    \"ev-revision_metrics-3\",\n    \"ev-probe_results-2\"\n   ],\n   \"contradicting_evidence_ids\": [\n    \"ev-cross_revision_errors-1\"\n   ],\n   \"confidence\": \"high\"\n  },\n  {\n   \"cause\": \"shared_dependency\",\n   \"statement\": \"Errors might be caused by an external dependency failure affecting the checkout service.\",\n   \"supporting_evidence_ids\": [],\n   \"contradicting_evidence_ids\": [\n    \"ev-cross_revision_errors-1\",\n    \"ev-revision_metrics-2\",\n    \"ev-revision_metrics-3\"\n   ],\n   \"confidence\": \"low\"\n  }\n ],\n \"missing_information\": [],\n \"recommended_next_step\": \"Shift traffic back to revision checkout-00276-nta and restore the missing PRICING_TABLE environment variable for checkout-00277-uie.\",\n \"suspect_revision\": \"checkout-00277-uie\"\n}",
+  "repair_text": null,
+  "tool_calls": [],
+  "pricing_usd_per_m": {
+    "input": 0.3,
+    "output": 2.5
+  },
+  "usage": {
+    "input_tokens": 3411,
+    "output_tokens": 343,
+    "cost_usd": 0.001881
+  },
+  "live_result": {
+    "source": "model",
+    "validation_errors": [],
+    "model_error": null,
+    "latency_ms": 6990
+  }
+}

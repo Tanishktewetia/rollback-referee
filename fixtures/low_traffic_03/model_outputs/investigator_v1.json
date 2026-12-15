@@ -1,0 +1,30 @@
+{
+  "model_id": "gemini-3.5-flash-lite",
+  "prompt_version": "investigator_v1",
+  "text": "{\n \"outcome\": \"likely_cause\",\n \"hypotheses\": [\n  {\n   \"cause\": \"revision_regression\",\n   \"statement\": \"New revision checkout-00029-snb introduced a ZeroDivisionError with 72 errors (25.17% error rate), while checkout-00028-xpd had 0 errors.\",\n   \"supporting_evidence_ids\": [\n    \"ev-revision_metrics-3\",\n    \"ev-cross_revision_errors-1\",\n    \"ev-error_group-1\",\n    \"ev-probe_results-2\"\n   ],\n   \"contradicting_evidence_ids\": [],\n   \"confidence\": \"high\"\n  },\n  {\n   \"cause\": \"shared_dependency\",\n   \"statement\": \"Errors might be due to an external shared dependency, but cross_revision_errors shows errors are isolated to checkout-00029-snb.\",\n   \"supporting_evidence_ids\": [],\n   \"contradicting_evidence_ids\": [\n    \"ev-cross_revision_errors-1\"\n   ],\n   \"confidence\": \"low\"\n  }\n ],\n \"missing_information\": [],\n \"recommended_next_step\": \"Shift traffic back to checkout-00028-xpd since checkout-00029-snb has a revision-specific ZeroDivisionError.\",\n \"suspect_revision\": \"checkout-00029-snb\"\n}",
+  "repair_text": null,
+  "tool_calls": [
+    {
+      "name": "get_error_groups",
+      "args": {
+        "window": "incident",
+        "revision": "checkout-00029-snb"
+      }
+    }
+  ],
+  "pricing_usd_per_m": {
+    "input": 0.3,
+    "output": 2.5
+  },
+  "usage": {
+    "input_tokens": 6979,
+    "output_tokens": 377,
+    "cost_usd": 0.003036
+  },
+  "live_result": {
+    "source": "model",
+    "validation_errors": [],
+    "model_error": null,
+    "latency_ms": 6371
+  }
+}

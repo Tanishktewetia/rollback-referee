@@ -1,0 +1,28 @@
+# checkout-00119 took 75% of traffic as a 25/75 canary 10 minutes before the alert and fails about 7% of
+# requests with an AttributeError in cart building; checkout-00118 keeps its 25% share clean.
+service: checkout
+etag: "etag-00119-canary"
+revisions:
+  - {"name": "checkout-00118-qmt", "created_min": -2160, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:9c1e", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+  - {"name": "checkout-00119-hzr", "created_min": -16, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:d47a", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+traffic_changes:
+  - {"at_min": -2160, "traffic": {"checkout-00118-qmt": 100}}
+  - {"at_min": -10, "traffic": {"checkout-00118-qmt": 25, "checkout-00119-hzr": 75}}
+series:
+  checkout-00118-qmt:
+    - {"from": -90, "to": -10, "rpm": 160, "error_rate": 0.001}
+    - {"from": -10, "to": 60, "rpm": 40.0, "error_rate": 0.001}
+  checkout-00119-hzr:
+    - {"from": -10, "to": 60, "rpm": 120.0, "error_rate": 0.07, "p95_ms": 260}
+error_groups:
+  - {"fingerprint": "AttributeError: 'NoneType' object has no attribute 'currency'", "revision": "checkout-00119-hzr", "count": 101, "example": "AttributeError: 'NoneType' object has no attribute 'currency' at checkout/cart.py:212 in build_line_items (cart_id c_88213)", "first_seen_min": -10}
+  - {"fingerprint": "httpx.ConnectError: inventory-svc", "revision": "checkout-00118-qmt", "count": 3, "example": "httpx.ConnectError: [Errno 111] connection refused to inventory-svc:8080", "first_seen_min": -20}
+probes:
+  - {"revision": "checkout-00118-qmt", "from": -30, "to": 30, "passed": true}
+  - {"revision": "checkout-00119-hzr", "from": -9, "to": 30, "passed": false, "status_code": 500, "detail": "500 AttributeError: 'NoneType' has no attribute 'currency'"}
+post_change:
+  series:
+    checkout-00118-qmt:
+      - {"from": 0, "to": 30, "rpm": 160, "error_rate": 0.003}
+  probes:
+    - {"revision": "checkout-00118-qmt", "from": 0, "to": 30, "passed": true}

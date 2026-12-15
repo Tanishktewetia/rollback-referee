@@ -1,0 +1,24 @@
+# Errors are concentrated on checkout-00222 (a 50/50 split) but the Cloud Run revision-history read fails, so the agent
+# cannot tell which revision is newest, what the previous one was, or when traffic moved.
+service: checkout
+etag: "etag-00222-canary"
+revisions:
+  - {"name": "checkout-00221-bkv", "created_min": -2160, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:5c07", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+  - {"name": "checkout-00222-ojg", "created_min": -14, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:e48a", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+traffic_changes:
+  - {"at_min": -2160, "traffic": {"checkout-00221-bkv": 100}}
+  - {"at_min": -8, "traffic": {"checkout-00221-bkv": 50, "checkout-00222-ojg": 50}}
+series:
+  checkout-00221-bkv:
+    - {"from": -90, "to": -8, "rpm": 90, "error_rate": 0.001}
+    - {"from": -8, "to": 60, "rpm": 45.0, "error_rate": 0.001}
+  checkout-00222-ojg:
+    - {"from": -8, "to": 60, "rpm": 45.0, "error_rate": 0.14, "p95_ms": 245}
+error_groups:
+  - {"fingerprint": "TimeoutError: redis get cart:", "revision": "checkout-00222-ojg", "count": 70, "example": "TimeoutError: redis GET cart:c_90211 timed out after 500ms at checkout/cart_store.py:58", "first_seen_min": -8}
+  - {"fingerprint": "httpx.ReadTimeout: payments-stub", "revision": "checkout-00221-bkv", "count": 4, "example": "httpx.ReadTimeout: payments-stub did not answer within 2.0s", "first_seen_min": -8}
+probes:
+  - {"revision": "checkout-00221-bkv", "from": -30, "to": 30, "passed": true}
+  - {"revision": "checkout-00222-ojg", "from": -7, "to": 30, "passed": false, "status_code": 500, "detail": "TimeoutError"}
+failures:
+  revision_history: true

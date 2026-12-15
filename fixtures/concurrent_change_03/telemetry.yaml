@@ -1,0 +1,29 @@
+# checkout-00242 is a 50/50 canary that fails ~15% of requests while its instances warm their DB pools. The errors stop on
+# their own at minute +3 and the alert closes at +4 (the close notification can arrive before the open one).
+service: checkout
+etag: "etag-00242-canary"
+revisions:
+  - {"name": "checkout-00241-kuh", "created_min": -2160, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:d0c5", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+  - {"name": "checkout-00242-xrj", "created_min": -13, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:7e63", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+traffic_changes:
+  - {"at_min": -2160, "traffic": {"checkout-00241-kuh": 100}}
+  - {"at_min": -8, "traffic": {"checkout-00241-kuh": 50, "checkout-00242-xrj": 50}}
+series:
+  checkout-00241-kuh:
+    - {"from": -90, "to": -8, "rpm": 110, "error_rate": 0.002}
+    - {"from": -8, "to": 60, "rpm": 55.0, "error_rate": 0.003}
+  checkout-00242-xrj:
+    - {"from": -8, "to": 3, "rpm": 55.0, "error_rate": 0.15, "p95_ms": 250}
+    - {"from": 3, "to": 60, "rpm": 55.0, "error_rate": 0.003}
+error_groups:
+  - {"fingerprint": "sqlalchemy.exc.TimeoutError: QueuePool limit", "revision": "checkout-00242-xrj", "count": 82, "example": "sqlalchemy.exc.TimeoutError: QueuePool limit of size 5 overflow 10 reached, connection timed out, timeout 30.00 (cold instance warm-up)", "first_seen_min": -8}
+probes:
+  - {"revision": "checkout-00241-kuh", "from": -30, "to": 30, "passed": true}
+  - {"revision": "checkout-00242-xrj", "from": -7, "to": 3, "passed": false, "status_code": 500, "detail": "sqlalchemy.exc.TimeoutError: QueuePool limit"}
+  - {"revision": "checkout-00242-xrj", "from": 3, "to": 30, "passed": true}
+post_change:
+  series:
+    checkout-00241-kuh:
+      - {"from": 0, "to": 30, "rpm": 110, "error_rate": 0.003}
+  probes:
+    - {"revision": "checkout-00241-kuh", "from": 0, "to": 30, "passed": true}

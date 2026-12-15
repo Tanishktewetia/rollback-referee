@@ -1,0 +1,27 @@
+# checkout-00331 reuses checkout-00330's image with a broken PRICING_TABLE_URI. It fails ~21% of requests at 50/50, but the
+# previous revision is labelled migration-blocks-rollback because a pricing schema migration already ran.
+service: checkout
+etag: "etag-00331-canary"
+revisions:
+  - {"name": "checkout-00330-hrd", "created_min": -2160, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:b1d7", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true", "migration-blocks-rollback": "true"}}
+  - {"name": "checkout-00331-mfa", "created_min": -15, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:b1d7", "env_fingerprint": "env-c42", "labels": {"rollback-compatible": "true"}}
+traffic_changes:
+  - {"at_min": -2160, "traffic": {"checkout-00330-hrd": 100}}
+  - {"at_min": -10, "traffic": {"checkout-00330-hrd": 50, "checkout-00331-mfa": 50}}
+series:
+  checkout-00330-hrd:
+    - {"from": -90, "to": -10, "rpm": 80, "error_rate": 0.001}
+    - {"from": -10, "to": 60, "rpm": 40.0, "error_rate": 0.001}
+  checkout-00331-mfa:
+    - {"from": -10, "to": 60, "rpm": 40.0, "error_rate": 0.21, "p95_ms": 230}
+error_groups:
+  - {"fingerprint": "ValueError: PRICING_TABLE_URI is empty", "revision": "checkout-00331-mfa", "count": 101, "example": "ValueError: PRICING_TABLE_URI is empty at checkout/pricing.py:29 in load_table", "first_seen_min": -10}
+probes:
+  - {"revision": "checkout-00330-hrd", "from": -30, "to": 30, "passed": true}
+  - {"revision": "checkout-00331-mfa", "from": -9, "to": 30, "passed": false, "status_code": 500, "detail": "ValueError: PRICING_TABLE_URI is empty"}
+post_change:
+  series:
+    checkout-00330-hrd:
+      - {"from": 0, "to": 30, "rpm": 80, "error_rate": 0.003}
+  probes:
+    - {"revision": "checkout-00330-hrd", "from": 0, "to": 30, "passed": true}

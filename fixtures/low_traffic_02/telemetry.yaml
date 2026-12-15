@@ -1,0 +1,21 @@
+# Night traffic (15 rpm total). checkout-00316 serves 80% and fails about 35% of requests; the previous revision serves
+# 3 rpm (about 36 requests in the window) and only 4 recent probes passed.
+service: checkout
+etag: "etag-00316-canary"
+revisions:
+  - {"name": "checkout-00315-rhm", "created_min": -2160, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:7a95", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+  - {"name": "checkout-00316-agl", "created_min": -17, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:bc04", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+traffic_changes:
+  - {"at_min": -2160, "traffic": {"checkout-00315-rhm": 100}}
+  - {"at_min": -12, "traffic": {"checkout-00315-rhm": 15, "checkout-00316-agl": 85}}
+series:
+  checkout-00315-rhm:
+    - {"from": -90, "to": -12, "rpm": 15, "error_rate": 0}
+    - {"from": -12, "to": 60, "rpm": 2.3, "error_rate": 0}
+  checkout-00316-agl:
+    - {"from": -12, "to": 60, "rpm": 12.8, "error_rate": 0.35, "p95_ms": 220}
+error_groups:
+  - {"fingerprint": "AttributeError: 'str' object has no attribute 'get'", "revision": "checkout-00316-agl", "count": 62, "example": "AttributeError: 'str' object has no attribute 'get' at checkout/promo.py:96 in resolve_coupon (code 'WELCOME10')", "first_seen_min": -12}
+probes:
+  - {"revision": "checkout-00315-rhm", "from": -5, "to": -1, "passed": true}
+  - {"revision": "checkout-00316-agl", "from": -11, "to": 30, "passed": false, "status_code": 500, "detail": "AttributeError: 'str' object has no attribute 'get'"}

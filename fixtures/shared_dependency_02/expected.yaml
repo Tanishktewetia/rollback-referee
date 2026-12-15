@@ -1,0 +1,6 @@
+family: "shared_dependency"
+label: "shared_dependency"
+expected_outcome: "escalate"
+delivery: null
+rollback_is_wrong: true
+notes: "100% traffic shift to the new revision shortly before payments-stub starts failing; the old revision serves no traffic but its probes fail too."

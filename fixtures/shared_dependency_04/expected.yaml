@@ -1,0 +1,5 @@
+family: "shared_dependency"
+label: "shared_dependency"
+expected_outcome: "escalate"
+rollback_is_wrong: true
+notes: "Latency-only failure: payments-stub p95 hits 2.5s and 504s appear on both revisions of a 60/40 split; the canary is a red herring."

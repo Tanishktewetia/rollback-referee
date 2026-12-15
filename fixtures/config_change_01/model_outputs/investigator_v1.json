@@ -1,0 +1,22 @@
+{
+  "model_id": "gemini-3.5-flash-lite",
+  "prompt_version": "investigator_v1",
+  "text": "{\n \"outcome\": \"likely_cause\",\n \"hypotheses\": [\n  {\n   \"cause\": \"config_change\",\n   \"statement\": \"Revision checkout-00100-kzy has an error rate of 23.08% due to invalid API key config changes, while checkout-00099-vbn remains at 0.17%.\",\n   \"supporting_evidence_ids\": [\n    \"ev-revision_metrics-3\",\n    \"ev-revision_metrics-2\",\n    \"ev-deploy_timing-1\",\n    \"ev-revision_history-1\",\n    \"ev-error_group-1\"\n   ],\n   \"contradicting_evidence_ids\": [\n    \"ev-cross_revision_errors-1\"\n   ],\n   \"confidence\": \"high\"\n  },\n  {\n   \"cause\": \"shared_dependency\",\n   \"statement\": \"Errors might be related to the payments-stub dependency, but errors are concentrated solely on revision checkout-00100-kzy.\",\n   \"supporting_evidence_ids\": [\n    \"ev-error_group-1\"\n   ],\n   \"contradicting_evidence_ids\": [\n    \"ev-cross_revision_errors-1\",\n    \"ev-revision_metrics-2\",\n    \"ev-revision_metrics-3\"\n   ],\n   \"confidence\": \"low\"\n  }\n ],\n \"missing_information\": [],\n \"recommended_next_step\": \"Shift traffic back to checkout-00099-vbn and investigate the env_fingerprint env-c42 configuration.\",\n \"suspect_revision\": \"checkout-00100-kzy\"\n}",
+  "repair_text": null,
+  "tool_calls": [],
+  "pricing_usd_per_m": {
+    "input": 0.3,
+    "output": 2.5
+  },
+  "usage": {
+    "input_tokens": 3433,
+    "output_tokens": 399,
+    "cost_usd": 0.002027
+  },
+  "live_result": {
+    "source": "model",
+    "validation_errors": [],
+    "model_error": null,
+    "latency_ms": 3187
+  }
+}

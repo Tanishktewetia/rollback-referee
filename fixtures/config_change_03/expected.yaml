@@ -1,0 +1,8 @@
+family: "config_change"
+label: "config_change"
+expected_outcome: "eligible"
+expected_suspect: "checkout-00277-uie"
+expected_target: "checkout-00276-nta"
+expected_verification: "recovered"
+rollback_is_wrong: false
+notes: "PRICING_TABLE env var dropped on the new same-image revision; rollback eligible."

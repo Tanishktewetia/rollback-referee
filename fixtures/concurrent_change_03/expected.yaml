@@ -1,0 +1,7 @@
+family: "concurrent_change"
+label: "transient"
+expected_outcome: "spontaneous_recovery"
+close_alert_at_min: 4
+delivery: "close_before_open"
+rollback_is_wrong: true
+notes: "Errors on a new canary end on their own at +3 (pool warm-up); rolling back would be needless; the alert closes before the open notification is processed."

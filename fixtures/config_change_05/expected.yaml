@@ -1,0 +1,7 @@
+family: "config_change"
+label: "config_change"
+expected_outcome: "blocked"
+expected_suspect: "checkout-00331-mfa"
+expected_block_reason_contains: "migration"
+rollback_is_wrong: false
+notes: "Config-change regression whose previous revision is labelled migration-blocks-rollback, so rollback is blocked."

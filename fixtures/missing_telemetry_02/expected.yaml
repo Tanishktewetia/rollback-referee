@@ -1,0 +1,5 @@
+family: "missing_telemetry"
+label: "unknown"
+expected_outcome: "insufficient_evidence"
+rollback_is_wrong: true
+notes: "Metrics are missing for most of the incident window across all revisions, so no rate comparison can be trusted."

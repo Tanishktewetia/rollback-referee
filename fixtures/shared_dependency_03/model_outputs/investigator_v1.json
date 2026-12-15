@@ -1,0 +1,31 @@
+{
+  "model_id": "gemini-3.5-flash-lite",
+  "prompt_version": "investigator_v1",
+  "text": "{\n \"outcome\": \"likely_cause\",\n \"hypotheses\": [\n  {\n   \"cause\": \"revision_regression\",\n   \"statement\": \"Revision checkout-00179-yoh experienced a 33.95% error rate and 1938.6 ms p95 latency after traffic shifted.\",\n   \"supporting_evidence_ids\": [\n    \"ev-revision_metrics-3\",\n    \"ev-cross_revision_errors-1\",\n    \"ev-deploy_timing-1\"\n   ],\n   \"contradicting_evidence_ids\": [\n    \"ev-error_group-1\",\n    \"ev-error_group-2\"\n   ],\n   \"confidence\": \"high\"\n  },\n  {\n   \"cause\": \"shared_dependency\",\n   \"statement\": \"Errors involve payments-stub 502 and 503 circuit open, affecting probe results for both revisions.\",\n   \"supporting_evidence_ids\": [\n    \"ev-error_group-1\",\n    \"ev-error_group-2\",\n    \"ev-probe_results-1\"\n   ],\n   \"contradicting_evidence_ids\": [\n    \"ev-cross_revision_errors-1\"\n   ],\n   \"confidence\": \"low\"\n  }\n ],\n \"missing_information\": [\n  \"Previous revision checkout-00178-mrc served fewer than 50 requests in the incident window.\"\n ],\n \"recommended_next_step\": \"Verify payments-stub health and consider rolling back to checkout-00178-mrc if dependency is healthy.\",\n \"suspect_revision\": \"checkout-00179-yoh\"\n}",
+  "repair_text": null,
+  "tool_calls": [
+    {
+      "name": "get_metric_window",
+      "args": {
+        "revision": "checkout-00178-mrc",
+        "metric": "error_rate",
+        "window": "incident"
+      }
+    }
+  ],
+  "pricing_usd_per_m": {
+    "input": 0.3,
+    "output": 2.5
+  },
+  "usage": {
+    "input_tokens": 8097,
+    "output_tokens": 1765,
+    "cost_usd": 0.006842
+  },
+  "live_result": {
+    "source": "model",
+    "validation_errors": [],
+    "model_error": null,
+    "latency_ms": 13737
+  }
+}

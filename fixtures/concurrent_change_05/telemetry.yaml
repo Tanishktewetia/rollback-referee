@@ -1,0 +1,28 @@
+# checkout-00309 is a 50/50 canary failing ~18% of requests: an eligible regression. The traffic update times out after it
+# has actually been applied, so the executor must reconcile instead of retrying blindly.
+service: checkout
+etag: "etag-00309-canary"
+revisions:
+  - {"name": "checkout-00308-ycn", "created_min": -2160, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:e72b", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+  - {"name": "checkout-00309-aqz", "created_min": -15, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:04d8", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+traffic_changes:
+  - {"at_min": -2160, "traffic": {"checkout-00308-ycn": 100}}
+  - {"at_min": -10, "traffic": {"checkout-00308-ycn": 50, "checkout-00309-aqz": 50}}
+series:
+  checkout-00308-ycn:
+    - {"from": -90, "to": -10, "rpm": 120, "error_rate": 0.001}
+    - {"from": -10, "to": 60, "rpm": 60.0, "error_rate": 0.001}
+  checkout-00309-aqz:
+    - {"from": -10, "to": 60, "rpm": 60.0, "error_rate": 0.18, "p95_ms": 250}
+error_groups:
+  - {"fingerprint": "JSONDecodeError: Expecting value", "revision": "checkout-00309-aqz", "count": 130, "example": "json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0) at checkout/webhooks.py:44 in parse_tax_response", "first_seen_min": -10}
+probes:
+  - {"revision": "checkout-00308-ycn", "from": -30, "to": 30, "passed": true}
+  - {"revision": "checkout-00309-aqz", "from": -9, "to": 30, "passed": false, "status_code": 500, "detail": "JSONDecodeError: Expecting value"}
+post_change:
+  series:
+    checkout-00308-ycn:
+      - {"from": 0, "to": 30, "rpm": 120, "error_rate": 0.003}
+  probes:
+    - {"revision": "checkout-00308-ycn", "from": 0, "to": 30, "passed": true}
+run_admin_timeout: true

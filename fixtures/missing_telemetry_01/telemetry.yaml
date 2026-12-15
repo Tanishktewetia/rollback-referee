@@ -1,0 +1,23 @@
+# A 50/50 canary of checkout-00067 started 9 minutes before the alert and about 10% of its requests fail, but the logging
+# read (error groups) is denied in this bundle, so the error text is unavailable.
+service: checkout
+etag: "etag-00067-canary"
+revisions:
+  - {"name": "checkout-00066-ztl", "created_min": -2160, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:0b3e", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+  - {"name": "checkout-00067-pwc", "created_min": -15, "image": "us-docker.pkg.dev/rr-staging/checkout/app@sha256:a7d4", "env_fingerprint": "env-7f1", "labels": {"rollback-compatible": "true"}}
+traffic_changes:
+  - {"at_min": -2160, "traffic": {"checkout-00066-ztl": 100}}
+  - {"at_min": -9, "traffic": {"checkout-00066-ztl": 50, "checkout-00067-pwc": 50}}
+series:
+  checkout-00066-ztl:
+    - {"from": -90, "to": -9, "rpm": 100, "error_rate": 0.001}
+    - {"from": -9, "to": 60, "rpm": 50.0, "error_rate": 0.001}
+  checkout-00067-pwc:
+    - {"from": -9, "to": 60, "rpm": 50.0, "error_rate": 0.1, "p95_ms": 250}
+error_groups:
+  - {"fingerprint": "ValueError: invalid literal for int()", "revision": "checkout-00067-pwc", "count": 90, "example": "ValueError: invalid literal for int() with base 10: '' at checkout/qty.py:41", "first_seen_min": -9}
+probes:
+  - {"revision": "checkout-00066-ztl", "from": -30, "to": 30, "passed": true}
+  - {"revision": "checkout-00067-pwc", "from": -8, "to": 30, "passed": false, "status_code": 500, "detail": "ValueError"}
+failures:
+  error_groups: true

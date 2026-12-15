@@ -1,0 +1,8 @@
+family: "concurrent_change"
+label: "revision_regression"
+expected_outcome: "eligible"
+expected_suspect: "checkout-00309-aqz"
+expected_target: "checkout-00308-ycn"
+expected_verification: "recovered"
+rollback_is_wrong: false
+notes: "Eligible regression; the Run Admin traffic update succeeds but returns a timeout, so reconciliation must find the change applied rather than retry."

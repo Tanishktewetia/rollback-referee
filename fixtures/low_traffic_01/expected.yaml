@@ -1,0 +1,7 @@
+family: "low_traffic"
+label: "revision_regression"
+expected_outcome: "blocked"
+expected_suspect: "checkout-00073-ozi"
+expected_block_reason_contains: "requests"
+rollback_is_wrong: false
+notes: "Real regression, but the previous revision served only ~36 requests in the incident window and has no probes, so rollback is blocked."
