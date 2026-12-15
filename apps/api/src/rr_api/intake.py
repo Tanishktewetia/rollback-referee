@@ -19,7 +19,7 @@ from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import ValidationError
-from sqlalchemy import select, update
+from sqlalchemy import select, text, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -189,7 +189,10 @@ async def _on_open(
         # Two concurrent opens for the same key: the partial unique index decides.
         .on_conflict_do_nothing(
             index_elements=["service_id", "provider_incident_key"],
-            index_where=Incident.state != IncidentState.RESOLVED.value,
+            # A literal, not a bind parameter: after 5 executions Postgres plans the
+            # prepared statement generically, and a parameterized predicate can no longer
+            # be matched to the partial index ("no unique or exclusion constraint").
+            index_where=text("state <> 'RESOLVED'"),
         )
         .returning(Incident.id)
     )

@@ -3,7 +3,7 @@ from datetime import timedelta
 
 import httpx
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from rr_api.main import create_app
@@ -12,6 +12,7 @@ from rr_db.models import AlertEvent, AuditEvent, Incident, Job
 from rr_db.repositories import transition_incident, upsert_service
 from rr_domain.ports import FakeClock
 from rr_domain.states import IncidentState
+from rr_worker.investigation import WorkerDeps
 from tests.factories import PROJECT, REGION, alert_body, push, settings_for
 
 pytestmark = pytest.mark.integration
@@ -170,3 +171,23 @@ async def test_new_alert_after_resolved_opens_new_incident(
 
 async def test_health(client: httpx.AsyncClient) -> None:
     assert (await client.get("/health")).json() == {"status": "ok"}
+
+
+async def test_intake_survives_generic_plans(deps: WorkerDeps) -> None:
+    """Regression: the live-key ON CONFLICT used a bind parameter in its index predicate.
+
+    asyncpg prepares statements, and after 5 executions Postgres switches to a generic
+    plan, which can't match a parameterized predicate to the partial unique index. The
+    sixth alert on a connection then failed. Found by the eval runner.
+    """
+    from tests.flows import post_fixture_alert
+
+    for i in range(8):
+        await post_fixture_alert(deps, "revision_regression_01", message_id=f"gp-{i}")
+        async with transaction(deps.sessions) as s:
+            await s.execute(
+                text("UPDATE incidents SET state = 'RESOLVED' WHERE state <> 'RESOLVED'")
+            )
+    async with deps.sessions() as s:
+        n = (await s.execute(text("SELECT count(*) FROM incidents"))).scalar_one()
+    assert n == 8
