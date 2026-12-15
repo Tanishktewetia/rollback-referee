@@ -1,0 +1,34 @@
+{
+  "model_id": "gpt-5.6-sol",
+  "prompt_version": "investigator_v2",
+  "recorded_at": "2026-12-15",
+  "investigated_at_min": 5,
+  "text": "{\"outcome\":\"insufficient_evidence\",\"hypotheses\":[{\"cause\":\"revision_regression\",\"statement\":\"checkout-00222-ojg is the likely suspect: its errors and probe failures are revision-specific, while checkout-00221-bkv remained healthy.\",\"supporting_evidence_ids\":[\"ev-revision_metrics-2\",\"ev-revision_metrics-3\",\"ev-cross_revision_errors-1\",\"ev-probe_results-1\",\"ev-probe_results-2\"],\"contradicting_evidence_ids\":[\"ev-deploy_timing-1\",\"ev-telemetry_gap-1\"],\"confidence\":\"medium\"},{\"cause\":\"shared_dependency\",\"statement\":\"A Redis timeout could indicate a shared dependency issue, but errors did not rise on every serving revision and the previous revision's probe stayed healthy.\",\"supporting_evidence_ids\":[\"ev-error_group-1\",\"ev-error_group-2\"],\"contradicting_evidence_ids\":[\"ev-cross_revision_errors-1\",\"ev-revision_metrics-2\",\"ev-probe_results-1\"],\"confidence\":\"low\"}],\"missing_information\":[\"Revision history is unavailable, so the newest revision, traffic-shift timing, and changes between checkout-00221-bkv and checkout-00222-ojg cannot be established.\"],\"recommended_next_step\":\"Retrieve revision history and change details, then verify whether checkout-00222-ojg is the newest revision and whether its traffic shift preceded the first bad minute.\",\"suspect_revision\":\"checkout-00222-ojg\"}",
+  "repair_text": null,
+  "hard_reasons": [
+    "telemetry_read_failed",
+    "no_previous_revision"
+  ],
+  "tool_calls": [],
+  "pricing_usd_per_m": {
+    "gpt-5.6-luna": [
+      0.2,
+      1.2
+    ],
+    "gpt-5.6-sol": [
+      null,
+      null
+    ]
+  },
+  "usage": {
+    "input_tokens": 2792,
+    "output_tokens": 724,
+    "cost_usd": 0.0
+  },
+  "live_result": {
+    "source": "model",
+    "validation_errors": [],
+    "model_error": null,
+    "latency_ms": 10273
+  }
+}

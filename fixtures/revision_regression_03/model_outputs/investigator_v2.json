@@ -1,0 +1,31 @@
+{
+  "model_id": "gpt-5.6-luna",
+  "prompt_version": "investigator_v2",
+  "recorded_at": "2026-12-15",
+  "investigated_at_min": 5,
+  "text": "{\"outcome\":\"likely_cause\",\"hypotheses\":[{\"cause\":\"revision_regression\",\"statement\":\"The newest revision caused the incident: it had a 21.97% 5xx rate and 317.6 ms p95, while the previous revision had 0.0% errors and 180.7 ms p95.\",\"supporting_evidence_ids\":[\"ev-revision_metrics-2\",\"ev-revision_metrics-3\",\"ev-cross_revision_errors-1\",\"ev-deploy_timing-1\",\"ev-error_group-1\",\"ev-probe_results-1\",\"ev-probe_results-2\"],\"contradicting_evidence_ids\":[],\"confidence\":\"high\"},{\"cause\":\"shared_dependency\",\"statement\":\"A shared dependency is unlikely because errors occurred only on checkout-00164-wjn, while checkout-00163-tdv remained healthy.\",\"supporting_evidence_ids\":[],\"contradicting_evidence_ids\":[\"ev-cross_revision_errors-1\",\"ev-revision_metrics-2\",\"ev-probe_results-1\"],\"confidence\":\"low\"},{\"cause\":\"capacity\",\"statement\":\"Capacity is unlikely because the previous revision remained healthy and the failures were TypeErrors in checkout/totals.py:57.\",\"supporting_evidence_ids\":[],\"contradicting_evidence_ids\":[\"ev-probe_results-1\",\"ev-error_group-1\",\"ev-cross_revision_errors-1\"],\"confidence\":\"low\"}],\"missing_information\":[],\"recommended_next_step\":\"Have the on-call engineer validate recovery by shifting traffic away from checkout-00164-wjn and monitoring 5xx rate, traffic volume, and synthetic probes.\",\"suspect_revision\":\"checkout-00164-wjn\"}",
+  "repair_text": null,
+  "hard_reasons": [],
+  "tool_calls": [],
+  "pricing_usd_per_m": {
+    "gpt-5.6-luna": [
+      0.2,
+      1.2
+    ],
+    "gpt-5.6-sol": [
+      null,
+      null
+    ]
+  },
+  "usage": {
+    "input_tokens": 3005,
+    "output_tokens": 460,
+    "cost_usd": 0.001153
+  },
+  "live_result": {
+    "source": "model",
+    "validation_errors": [],
+    "model_error": null,
+    "latency_ms": 4453
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "model_id": "gpt-5.6-sol",
+  "prompt_version": "investigator_v2",
+  "recorded_at": "2026-12-15",
+  "investigated_at_min": 5,
+  "text": "{\"outcome\":\"insufficient_evidence\",\"hypotheses\":[{\"cause\":\"shared_dependency\",\"statement\":\"Both revisions' probes ended with 503 payments-stub unavailable; each revision had 7 probe failures.\",\"supporting_evidence_ids\":[\"ev-probe_results-1\",\"ev-probe_results-2\",\"ev-error_group-1\",\"ev-error_group-2\"],\"contradicting_evidence_ids\":[\"ev-cross_revision_errors-1\",\"ev-deploy_timing-1\",\"ev-revision_history-1\"],\"confidence\":\"medium\"},{\"cause\":\"revision_regression\",\"statement\":\"checkout-00132-nsu reached 20.8% 5xx after receiving 100% traffic; the first bad minute was 4.0 minutes after the shift.\",\"supporting_evidence_ids\":[\"ev-revision_metrics-3\",\"ev-cross_revision_errors-1\",\"ev-deploy_timing-1\",\"ev-revision_history-1\"],\"contradicting_evidence_ids\":[\"ev-probe_results-1\",\"ev-probe_results-2\",\"ev-error_group-2\"],\"confidence\":\"medium\"}],\"missing_information\":[\"checkout-00131-gpk served fewer than 50 requests in the incident window; comparable incident-window serving metrics are unavailable.\",\"The evidence does not distinguish a payments-stub outage from revision-specific behavior because both revision probes failed against the same dependency.\"],\"recommended_next_step\":\"Investigate payments-stub health and obtain a controlled, comparable serving test of checkout-00131-gpk before attributing the alert to the newest revision.\",\"suspect_revision\":null}",
+  "repair_text": null,
+  "hard_reasons": [
+    "previous_revision_low_sample"
+  ],
+  "tool_calls": [],
+  "pricing_usd_per_m": {
+    "gpt-5.6-luna": [
+      0.2,
+      1.2
+    ],
+    "gpt-5.6-sol": [
+      null,
+      null
+    ]
+  },
+  "usage": {
+    "input_tokens": 3033,
+    "output_tokens": 1089,
+    "cost_usd": 0.0
+  },
+  "live_result": {
+    "source": "model",
+    "validation_errors": [],
+    "model_error": null,
+    "latency_ms": 14834
+  }
+}

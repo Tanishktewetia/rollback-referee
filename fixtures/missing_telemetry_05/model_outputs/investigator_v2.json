@@ -1,0 +1,35 @@
+{
+  "model_id": "gpt-5.6-sol",
+  "prompt_version": "investigator_v2",
+  "recorded_at": "2026-12-15",
+  "investigated_at_min": 5,
+  "text": "{\"outcome\":\"insufficient_evidence\",\"hypotheses\":[{\"cause\":\"revision_regression\",\"statement\":\"checkout-00356-gwr likely introduced the failure: its probes fail, the previous revision passes, and the logged error is revision-specific.\",\"supporting_evidence_ids\":[\"ev-cross_revision_errors-1\",\"ev-error_group-1\",\"ev-probe_results-1\",\"ev-probe_results-2\",\"ev-deploy_timing-1\",\"ev-revision_history-1\"],\"contradicting_evidence_ids\":[\"ev-telemetry_gap-1\",\"ev-telemetry_gap-2\",\"ev-telemetry_gap-3\"],\"confidence\":\"medium\"},{\"cause\":\"unknown\",\"statement\":\"Another cause remains possible because request telemetry and all baseline and incident metric points are unavailable.\",\"supporting_evidence_ids\":[\"ev-telemetry_gap-1\",\"ev-telemetry_gap-2\",\"ev-telemetry_gap-3\"],\"contradicting_evidence_ids\":[\"ev-cross_revision_errors-1\",\"ev-error_group-1\",\"ev-probe_results-1\",\"ev-probe_results-2\"],\"confidence\":\"low\"},{\"cause\":\"shared_dependency\",\"statement\":\"A shared dependency failure is unlikely because errors are not reported across every serving revision and the previous revision's probe is healthy.\",\"supporting_evidence_ids\":[\"ev-telemetry_gap-1\"],\"contradicting_evidence_ids\":[\"ev-cross_revision_errors-1\",\"ev-error_group-1\",\"ev-probe_results-1\",\"ev-probe_results-2\"],\"confidence\":\"low\"}],\"missing_information\":[\"Per-revision baseline-window request counts, error rates, and latency metrics are missing.\",\"Per-revision incident-window request counts, error rates, and latency metrics are missing.\",\"The incident request count for checkout-00355-tau is unavailable, so whether it served fewer than 50 requests cannot be determined.\"],\"recommended_next_step\":\"Restore the missing monitoring data and compare baseline and incident per-revision request and error metrics before making a rollback decision.\",\"suspect_revision\":\"checkout-00356-gwr\"}",
+  "repair_text": null,
+  "hard_reasons": [
+    "telemetry_read_failed",
+    "metric_gaps",
+    "previous_revision_low_sample"
+  ],
+  "tool_calls": [],
+  "pricing_usd_per_m": {
+    "gpt-5.6-luna": [
+      0.2,
+      1.2
+    ],
+    "gpt-5.6-sol": [
+      null,
+      null
+    ]
+  },
+  "usage": {
+    "input_tokens": 2753,
+    "output_tokens": 947,
+    "cost_usd": 0.0
+  },
+  "live_result": {
+    "source": "model",
+    "validation_errors": [],
+    "model_error": null,
+    "latency_ms": 12916
+  }
+}

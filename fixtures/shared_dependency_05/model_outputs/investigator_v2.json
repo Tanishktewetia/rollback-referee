@@ -1,0 +1,33 @@
+{
+  "model_id": "gpt-5.6-sol",
+  "prompt_version": "investigator_v2",
+  "recorded_at": "2026-12-15",
+  "investigated_at_min": 5,
+  "text": "{\"outcome\":\"likely_cause\",\"hypotheses\":[{\"cause\":\"shared_dependency\",\"statement\":\"Both revisions had elevated errors, the same payments-stub 429 fingerprint, and probes ending in 429 failures.\",\"supporting_evidence_ids\":[\"ev-cross_revision_errors-1\",\"ev-error_group-1\",\"ev-error_group-2\",\"ev-probe_results-1\",\"ev-probe_results-2\"],\"contradicting_evidence_ids\":[\"ev-deploy_timing-1\",\"ev-revision_history-1\"],\"confidence\":\"high\"},{\"cause\":\"revision_regression\",\"statement\":\"checkout-00247-ebq uses a new image and received traffic shortly before the alert, but checkout-00246-ufa failed similarly.\",\"supporting_evidence_ids\":[\"ev-deploy_timing-1\",\"ev-revision_history-1\"],\"contradicting_evidence_ids\":[\"ev-cross_revision_errors-1\",\"ev-revision_metrics-3\",\"ev-revision_metrics-4\",\"ev-error_group-1\",\"ev-error_group-2\",\"ev-probe_results-1\",\"ev-probe_results-2\"],\"confidence\":\"low\"}],\"missing_information\":[],\"recommended_next_step\":\"Investigate and mitigate payments-stub quota exhaustion or rate limiting, then confirm recovery across both revisions and synthetic probes.\",\"suspect_revision\":null}",
+  "repair_text": null,
+  "hard_reasons": [
+    "shared_spike_after_deploy"
+  ],
+  "tool_calls": [],
+  "pricing_usd_per_m": {
+    "gpt-5.6-luna": [
+      0.2,
+      1.2
+    ],
+    "gpt-5.6-sol": [
+      null,
+      null
+    ]
+  },
+  "usage": {
+    "input_tokens": 3289,
+    "output_tokens": 563,
+    "cost_usd": 0.0
+  },
+  "live_result": {
+    "source": "model",
+    "validation_errors": [],
+    "model_error": null,
+    "latency_ms": 7854
+  }
+}

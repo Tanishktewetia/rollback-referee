@@ -1,0 +1,31 @@
+{
+  "model_id": "gpt-5.6-luna",
+  "prompt_version": "investigator_v2",
+  "recorded_at": "2026-12-15",
+  "investigated_at_min": 5,
+  "text": "{\"outcome\":\"likely_cause\",\"hypotheses\":[{\"cause\":\"config_change\",\"statement\":\"The newest revision used the same image with a changed environment, and its missing PRICING_TABLE_URI caused checkout failures.\",\"supporting_evidence_ids\":[\"ev-deploy_timing-1\",\"ev-revision_history-1\",\"ev-error_group-1\",\"ev-probe_results-2\"],\"contradicting_evidence_ids\":[],\"confidence\":\"high\"},{\"cause\":\"revision_regression\",\"statement\":\"Failures began when the newest revision received traffic; its incident error rate was 20.84% versus 0.21% on the previous revision.\",\"supporting_evidence_ids\":[\"ev-deploy_timing-1\",\"ev-cross_revision_errors-1\",\"ev-revision_metrics-2\",\"ev-revision_metrics-3\"],\"contradicting_evidence_ids\":[\"ev-deploy_timing-1\",\"ev-revision_history-1\"],\"confidence\":\"medium\"},{\"cause\":\"shared_dependency\",\"statement\":\"A shared dependency is unlikely because errors were not present on every serving revision and the previous revision's probe passed.\",\"supporting_evidence_ids\":[\"ev-probe_results-1\"],\"contradicting_evidence_ids\":[\"ev-cross_revision_errors-1\",\"ev-error_group-1\"],\"confidence\":\"high\"}],\"missing_information\":[],\"recommended_next_step\":\"Verify and correct PRICING_TABLE_URI for checkout-00331-mfa, then confirm recovery with per-revision 5xx metrics and synthetic probes.\",\"suspect_revision\":\"checkout-00331-mfa\"}",
+  "repair_text": null,
+  "hard_reasons": [],
+  "tool_calls": [],
+  "pricing_usd_per_m": {
+    "gpt-5.6-luna": [
+      0.2,
+      1.2
+    ],
+    "gpt-5.6-sol": [
+      null,
+      null
+    ]
+  },
+  "usage": {
+    "input_tokens": 2991,
+    "output_tokens": 597,
+    "cost_usd": 0.001315
+  },
+  "live_result": {
+    "source": "model",
+    "validation_errors": [],
+    "model_error": null,
+    "latency_ms": 5589
+  }
+}

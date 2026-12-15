@@ -1,0 +1,33 @@
+{
+  "model_id": "gpt-5.6-sol",
+  "prompt_version": "investigator_v2",
+  "recorded_at": "2026-12-15",
+  "investigated_at_min": 5,
+  "text": "{\"outcome\":\"likely_cause\",\"hypotheses\":[{\"cause\":\"revision_regression\",\"statement\":\"checkout-00403-hjw alone produced elevated 5xx errors after receiving traffic; its probes failed while checkout-00402-dqe remained healthy.\",\"supporting_evidence_ids\":[\"ev-revision_metrics-2\",\"ev-revision_metrics-3\",\"ev-cross_revision_errors-1\",\"ev-deploy_timing-1\",\"ev-error_group-1\",\"ev-probe_results-1\",\"ev-probe_results-2\",\"ev-revision_history-1\"],\"contradicting_evidence_ids\":[],\"confidence\":\"high\"},{\"cause\":\"shared_dependency\",\"statement\":\"A database write error could reflect a shared dependency issue, but errors and probe failures were specific to checkout-00403-hjw.\",\"supporting_evidence_ids\":[\"ev-error_group-1\"],\"contradicting_evidence_ids\":[\"ev-cross_revision_errors-1\",\"ev-revision_metrics-2\",\"ev-revision_metrics-3\",\"ev-probe_results-1\",\"ev-probe_results-2\"],\"confidence\":\"low\"}],\"missing_information\":[\"checkout-00402-dqe served only 22 requests in the incident window, fewer than 50, limiting the production comparison despite its healthy probes.\"],\"recommended_next_step\":\"Inspect the checkout-00403-hjw code change around checkout/orders.py insert_order and use the established rollback process while monitoring 5xx errors and probes.\",\"suspect_revision\":\"checkout-00403-hjw\"}",
+  "repair_text": null,
+  "hard_reasons": [
+    "previous_revision_low_sample"
+  ],
+  "tool_calls": [],
+  "pricing_usd_per_m": {
+    "gpt-5.6-luna": [
+      0.2,
+      1.2
+    ],
+    "gpt-5.6-sol": [
+      null,
+      null
+    ]
+  },
+  "usage": {
+    "input_tokens": 2994,
+    "output_tokens": 583,
+    "cost_usd": 0.0
+  },
+  "live_result": {
+    "source": "model",
+    "validation_errors": [],
+    "model_error": null,
+    "latency_ms": 8675
+  }
+}

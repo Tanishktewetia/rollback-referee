@@ -1,0 +1,31 @@
+{
+  "model_id": "gpt-5.6-luna",
+  "prompt_version": "investigator_v2",
+  "recorded_at": "2026-12-15",
+  "investigated_at_min": 5,
+  "text": "{\"outcome\":\"likely_cause\",\"hypotheses\":[{\"cause\":\"config_change\",\"statement\":\"The newest revision changed environment configuration on the same image; missing PRICING_TABLE caused 237 errors and all 12 probes failed.\",\"supporting_evidence_ids\":[\"ev-deploy_timing-1\",\"ev-revision_history-1\",\"ev-error_group-1\",\"ev-probe_results-2\"],\"contradicting_evidence_ids\":[],\"confidence\":\"high\"},{\"cause\":\"revision_regression\",\"statement\":\"Errors were isolated to checkout-00277-uie immediately after traffic shifted; its error rate was 26.94% versus 0.34% on checkout-00276-nta.\",\"supporting_evidence_ids\":[\"ev-cross_revision_errors-1\",\"ev-deploy_timing-1\",\"ev-revision_metrics-2\",\"ev-revision_metrics-3\"],\"contradicting_evidence_ids\":[\"ev-revision_history-1\"],\"confidence\":\"high\"},{\"cause\":\"shared_dependency\",\"statement\":\"A shared dependency is unlikely because errors did not occur on every serving revision; checkout-00276-nta remained healthy.\",\"supporting_evidence_ids\":[\"ev-probe_results-1\",\"ev-revision_metrics-2\"],\"contradicting_evidence_ids\":[\"ev-cross_revision_errors-1\",\"ev-error_group-1\"],\"confidence\":\"high\"}],\"missing_information\":[],\"recommended_next_step\":\"Have the on-call engineer restore the required environment configuration or shift traffic to checkout-00276-nta, then confirm 5xx metrics and synthetic probes recover.\",\"suspect_revision\":\"checkout-00277-uie\"}",
+  "repair_text": null,
+  "hard_reasons": [],
+  "tool_calls": [],
+  "pricing_usd_per_m": {
+    "gpt-5.6-luna": [
+      0.2,
+      1.2
+    ],
+    "gpt-5.6-sol": [
+      null,
+      null
+    ]
+  },
+  "usage": {
+    "input_tokens": 2967,
+    "output_tokens": 509,
+    "cost_usd": 0.001204
+  },
+  "live_result": {
+    "source": "model",
+    "validation_errors": [],
+    "model_error": null,
+    "latency_ms": 4875
+  }
+}

@@ -82,7 +82,7 @@ def render(results: list[FixtureResult], s: Summary) -> str:
         f"# Evaluation: {when}",
         "",
         f"Commit `{_git_sha()}`, mode `{s.mode}`, {s.fixtures} fixtures, prompt "
-        "`investigator_v1`, policy `v1`, recovery policy `v1`.",
+        f"`{s.prompt_version}`, policy `v1`, recovery policy `v1`.",
         "",
         "Each fixture runs end to end through the real system in one process: intake, "
         "worker, policy engine, executor (against the fake Run Admin), verifier and "
@@ -193,8 +193,17 @@ def render(results: list[FixtureResult], s: Summary) -> str:
                     else ""
                 )
             )
-        elif dg is False and dr:
-            losses.append(f"- `{r.name}`: rules diagnosed it correctly, the agent didn't.")
+        elif dg is False:
+            said = (
+                r.agent.top_cause
+                if r.agent.report_outcome == "likely_cause"
+                else (r.agent.report_outcome)
+            )
+            losses.append(
+                f"- `{r.name}` ({r.family}): run ended as labelled, but the diagnosis was "
+                f"`{said}` for label `{r.label}`"
+                + (" (the rules got this one right)." if dr else ".")
+            )
     tied = [f for f in FAMILIES if f in a.by_family and a.by_family[f] == ru.by_family[f]]
     lines += losses or ["- No fixture where the agent's run ended differently from its label."]
     if tied:

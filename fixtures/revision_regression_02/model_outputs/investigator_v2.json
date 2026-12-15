@@ -1,0 +1,31 @@
+{
+  "model_id": "gpt-5.6-luna",
+  "prompt_version": "investigator_v2",
+  "recorded_at": "2026-12-15",
+  "investigated_at_min": 5,
+  "text": "{\"outcome\":\"likely_cause\",\"hypotheses\":[{\"cause\":\"revision_regression\",\"statement\":\"The newest revision caused the incident: its 6.99% error rate and failed probes began when traffic shifted to it, while the previous revision had 0.0% errors.\",\"supporting_evidence_ids\":[\"ev-revision_metrics-2\",\"ev-revision_metrics-3\",\"ev-cross_revision_errors-1\",\"ev-deploy_timing-1\",\"ev-error_group-1\",\"ev-probe_results-1\",\"ev-probe_results-2\"],\"contradicting_evidence_ids\":[],\"confidence\":\"high\"},{\"cause\":\"shared_dependency\",\"statement\":\"A shared dependency is unlikely: errors did not occur on every serving revision, and the previous revision remained healthy during the incident.\",\"supporting_evidence_ids\":[\"ev-error_group-2\"],\"contradicting_evidence_ids\":[\"ev-revision_metrics-2\",\"ev-revision_metrics-3\",\"ev-cross_revision_errors-1\",\"ev-probe_results-1\",\"ev-probe_results-2\"],\"confidence\":\"low\"},{\"cause\":\"config_change\",\"statement\":\"A configuration change is unlikely because the newest and previous revisions use the same environment fingerprint and the evidence says the environment did not change.\",\"supporting_evidence_ids\":[],\"contradicting_evidence_ids\":[\"ev-deploy_timing-1\",\"ev-revision_history-1\"],\"confidence\":\"high\"}],\"missing_information\":[],\"recommended_next_step\":\"Have the on-call follow the checkout 5xx runbook, shift traffic to the healthy previous revision, and confirm recovery with metrics and synthetic probes.\",\"suspect_revision\":\"checkout-00119-hzr\"}",
+  "repair_text": null,
+  "hard_reasons": [],
+  "tool_calls": [],
+  "pricing_usd_per_m": {
+    "gpt-5.6-luna": [
+      0.2,
+      1.2
+    ],
+    "gpt-5.6-sol": [
+      null,
+      null
+    ]
+  },
+  "usage": {
+    "input_tokens": 3091,
+    "output_tokens": 744,
+    "cost_usd": 0.001511
+  },
+  "live_result": {
+    "source": "model",
+    "validation_errors": [],
+    "model_error": null,
+    "latency_ms": 6642
+  }
+}

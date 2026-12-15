@@ -89,6 +89,7 @@ class FixtureResult:
     rule_rollback: bool  # the raw rule, no policy, no state machine
     rule_reason: str
     recorded: dict[str, Any]  # the live recording's model, latency, tokens, cost
+    prompt_version: str = "investigator_v1"
 
     def to_json(self) -> dict[str, Any]:
         return asdict(self)
@@ -247,6 +248,7 @@ async def run_fixture(
         rule_rollback=verdict.rollback,
         rule_reason=verdict.reason,
         recorded=_recorded(settings.fixtures_dir, name, settings.prompt_version),
+        prompt_version=settings.prompt_version,
     )
 
 
@@ -292,7 +294,7 @@ def _migrate(url: str) -> None:
     )
 
 
-def eval_settings(database_url: str, model: str) -> Settings:
+def eval_settings(database_url: str, model: str, prompt_version: str | None = None) -> Settings:
     base: dict[str, Any] = {
         "app_env": "test",
         "database_url": database_url,
@@ -308,16 +310,20 @@ def eval_settings(database_url: str, model: str) -> Settings:
         "runbooks_dir": str(ROOT / "runbooks"),
         "prompts_dir": str(ROOT / "prompts"),
     }
+    if prompt_version:
+        base["prompt_version"] = prompt_version
     if model == "replay":
         return Settings(_env_file=None, **base)
     return Settings(**base)  # live: the key and endpoint come from the environment / .env
 
 
-async def run_all(names: list[str], model: str) -> list[FixtureResult]:
+async def run_all(
+    names: list[str], model: str, prompt_version: str | None = None
+) -> list[FixtureResult]:
     from rr_worker.main import build_deps
 
     with eval_database() as url:
-        settings = eval_settings(url, model)
+        settings = eval_settings(url, model, prompt_version)
         engine = make_engine(url)
         sessions = make_sessionmaker(engine)
         agent_model = build_deps(settings, clock=FakeClock(EVAL_T0)).model
@@ -348,12 +354,17 @@ def main() -> None:
     parser = argparse.ArgumentParser(prog="rr_eval.runner")
     parser.add_argument("fixtures", nargs="*", help="bundle names (default: all)")
     parser.add_argument("--model", default=os.environ.get("MODEL", "replay"))
+    parser.add_argument(
+        "--prompt", default=os.environ.get("PROMPT_VERSION"), help="e.g. investigator_v2"
+    )
     parser.add_argument("--report", help="write the Markdown report here")
     parser.add_argument("--json", help="write raw per-fixture results here")
     args = parser.parse_args()
     names = args.fixtures or list_bundles(ROOT / "fixtures")
-    results = asyncio.run(run_all(names, args.model))
-    summary = score(results, args.model)
+    results = asyncio.run(run_all(names, args.model, args.prompt))
+    summary = score(
+        results, args.model, prompt_version=results[0].prompt_version if results else ""
+    )
     if args.json:
         Path(args.json).write_text(json.dumps([r.to_json() for r in results], indent=1) + "\n")
     if args.report:

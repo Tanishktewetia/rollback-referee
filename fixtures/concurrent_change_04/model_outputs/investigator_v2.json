@@ -1,0 +1,31 @@
+{
+  "model_id": "gpt-5.6-luna",
+  "prompt_version": "investigator_v2",
+  "recorded_at": "2026-12-15",
+  "investigated_at_min": 5,
+  "text": "{\"outcome\":\"likely_cause\",\"hypotheses\":[{\"cause\":\"revision_regression\",\"statement\":\"The newest revision began failing when it received traffic: 17.27% 5xx versus 0.0% on the previous revision, with the first bad minute at the traffic shift.\",\"supporting_evidence_ids\":[\"ev-revision_metrics-2\",\"ev-revision_metrics-3\",\"ev-cross_revision_errors-1\",\"ev-deploy_timing-1\",\"ev-probe_results-1\",\"ev-probe_results-2\"],\"contradicting_evidence_ids\":[\"ev-error_group-1\"],\"confidence\":\"high\"},{\"cause\":\"shared_dependency\",\"statement\":\"A Redis or Memorystore failure is plausible because the dominant error was a connection reset during a Memorystore failover.\",\"supporting_evidence_ids\":[\"ev-error_group-1\"],\"contradicting_evidence_ids\":[\"ev-cross_revision_errors-1\",\"ev-revision_metrics-2\",\"ev-probe_results-1\"],\"confidence\":\"medium\"},{\"cause\":\"capacity\",\"statement\":\"Capacity is not supported: the previous revision remained healthy while the newest revision alone showed elevated errors and latency.\",\"supporting_evidence_ids\":[\"ev-revision_metrics-2\",\"ev-revision_metrics-3\",\"ev-cross_revision_errors-1\",\"ev-probe_results-1\"],\"contradicting_evidence_ids\":[],\"confidence\":\"low\"}],\"missing_information\":[],\"recommended_next_step\":\"Have the on-call shift traffic back to checkout-00127-wfm and confirm 5xx rate, traffic volume, and synthetic probe recovery.\",\"suspect_revision\":\"checkout-00128-tbo\"}",
+  "repair_text": null,
+  "hard_reasons": [],
+  "tool_calls": [],
+  "pricing_usd_per_m": {
+    "gpt-5.6-luna": [
+      0.2,
+      1.2
+    ],
+    "gpt-5.6-sol": [
+      null,
+      null
+    ]
+  },
+  "usage": {
+    "input_tokens": 2965,
+    "output_tokens": 546,
+    "cost_usd": 0.001248
+  },
+  "live_result": {
+    "source": "model",
+    "validation_errors": [],
+    "model_error": null,
+    "latency_ms": 4928
+  }
+}

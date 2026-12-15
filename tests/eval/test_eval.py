@@ -141,7 +141,9 @@ async def test_end_to_end(
     sessions: async_sessionmaker[AsyncSession],
 ) -> None:
     settings = eval_settings(database_url, "replay")
-    r = await run_fixture(name, settings, sessions, ReplayModel("fixtures", "investigator_v1"))
+    r = await run_fixture(
+        name, settings, sessions, ReplayModel("fixtures", settings.prompt_version)
+    )
     assert r.agent.incidents == 1
     assert (r.agent.state, r.agent.action_state) == (agent_state, action)
     assert r.agent.source == "model"  # the replay matched the recording

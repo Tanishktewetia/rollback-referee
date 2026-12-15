@@ -1,0 +1,49 @@
+{
+  "model_id": "gpt-5.6-sol",
+  "prompt_version": "investigator_v2",
+  "recorded_at": "2026-12-15",
+  "investigated_at_min": 5,
+  "text": "{\"outcome\":\"insufficient_evidence\",\"hypotheses\":[{\"cause\":\"revision_regression\",\"statement\":\"checkout-00073-ozi shows revision-specific errors and failed probes beginning with its traffic shift; the previous revision's small sample limits certainty.\",\"supporting_evidence_ids\":[\"ev-revision_metrics-3\",\"ev-cross_revision_errors-1\",\"ev-deploy_timing-1\",\"ev-error_group-1\",\"ev-probe_results-1\"],\"contradicting_evidence_ids\":[\"ev-revision_metrics-2\"],\"confidence\":\"medium\"},{\"cause\":\"shared_dependency\",\"statement\":\"A shared carrier dependency could explain carriers=[], but errors did not rise on every serving revision.\",\"supporting_evidence_ids\":[\"ev-error_group-1\"],\"contradicting_evidence_ids\":[\"ev-cross_revision_errors-1\",\"ev-revision_metrics-2\"],\"confidence\":\"low\"}],\"missing_information\":[\"No baseline metrics are available for checkout-00073-ozi.\",\"No incident synthetic probe results are available for checkout-00072-kwt.\",\"checkout-00072-kwt served 36 incident-window requests, fewer than 50, so its apparent health is weakly sampled.\"],\"recommended_next_step\":\"Run the synthetic checkout probe against checkout-00072-kwt and collect a larger incident sample before submitting the evidence to the rollback decision process.\",\"suspect_revision\":\"checkout-00073-ozi\"}",
+  "repair_text": null,
+  "hard_reasons": [
+    "previous_revision_low_sample"
+  ],
+  "tool_calls": [
+    {
+      "name": "get_metric_window",
+      "args": {
+        "metric": "error_rate",
+        "window": "baseline",
+        "revision": "checkout-00073-ozi"
+      }
+    },
+    {
+      "name": "get_probe_results",
+      "args": {
+        "target_revision": "checkout-00072-kwt",
+        "window": "incident"
+      }
+    }
+  ],
+  "pricing_usd_per_m": {
+    "gpt-5.6-luna": [
+      0.2,
+      1.2
+    ],
+    "gpt-5.6-sol": [
+      null,
+      null
+    ]
+  },
+  "usage": {
+    "input_tokens": 6037,
+    "output_tokens": 1409,
+    "cost_usd": 0.0
+  },
+  "live_result": {
+    "source": "model",
+    "validation_errors": [],
+    "model_error": null,
+    "latency_ms": 20783
+  }
+}

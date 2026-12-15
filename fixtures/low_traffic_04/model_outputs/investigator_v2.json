@@ -1,0 +1,57 @@
+{
+  "model_id": "gpt-5.6-sol",
+  "prompt_version": "investigator_v2",
+  "recorded_at": "2026-12-15",
+  "investigated_at_min": 5,
+  "text": "{\"outcome\":\"insufficient_evidence\",\"hypotheses\":[{\"cause\":\"revision_regression\",\"statement\":\"checkout-00190-vmf is the leading cause: failures began with its traffic shift, only it spiked, its probe fails, and logs show application recursion.\",\"supporting_evidence_ids\":[\"ev-deploy_timing-1\",\"ev-cross_revision_errors-1\",\"ev-revision_metrics-2\",\"ev-error_group-1\",\"ev-probe_results-1\",\"ev-revision_history-1\"],\"contradicting_evidence_ids\":[],\"confidence\":\"medium\"},{\"cause\":\"shared_dependency\",\"statement\":\"A shared dependency is less likely because errors were not seen on every serving revision and the observed failure is application recursion.\",\"supporting_evidence_ids\":[],\"contradicting_evidence_ids\":[\"ev-cross_revision_errors-1\",\"ev-error_group-1\"],\"confidence\":\"low\"},{\"cause\":\"config_change\",\"statement\":\"A configuration change is unlikely because the environment fingerprint stayed the same while the container image changed.\",\"supporting_evidence_ids\":[],\"contradicting_evidence_ids\":[\"ev-deploy_timing-1\",\"ev-revision_history-1\"],\"confidence\":\"low\"}],\"missing_information\":[\"checkout-00189-ykt served fewer than 50 requests in the incident window; no incident metric data was returned for it.\",\"No incident synthetic probe results were available for checkout-00189-ykt, so its current health is unverified.\"],\"recommended_next_step\":\"Run a direct synthetic checkout probe against checkout-00189-ykt and obtain incident-window traffic and error metrics for it before relying on revision comparison.\",\"suspect_revision\":\"checkout-00190-vmf\"}",
+  "repair_text": null,
+  "hard_reasons": [
+    "previous_revision_low_sample"
+  ],
+  "tool_calls": [
+    {
+      "name": "get_metric_window",
+      "args": {
+        "metric": "error_rate",
+        "window": "incident",
+        "revision": "checkout-00189-ykt"
+      }
+    },
+    {
+      "name": "get_metric_window",
+      "args": {
+        "metric": "request_count",
+        "window": "incident",
+        "revision": "checkout-00189-ykt"
+      }
+    },
+    {
+      "name": "get_probe_results",
+      "args": {
+        "target_revision": "checkout-00189-ykt",
+        "window": "incident"
+      }
+    }
+  ],
+  "pricing_usd_per_m": {
+    "gpt-5.6-luna": [
+      0.2,
+      1.2
+    ],
+    "gpt-5.6-sol": [
+      null,
+      null
+    ]
+  },
+  "usage": {
+    "input_tokens": 5833,
+    "output_tokens": 1297,
+    "cost_usd": 0.0
+  },
+  "live_result": {
+    "source": "model",
+    "validation_errors": [],
+    "model_error": null,
+    "latency_ms": 19300
+  }
+}

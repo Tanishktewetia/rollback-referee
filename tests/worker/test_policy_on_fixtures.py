@@ -1,4 +1,4 @@
-"""The policy result for every recorded fixture, run on the recorded Gemini report.
+"""The policy result for every recorded fixture, on every recorded prompt version.
 
 Safety, not accuracy: no rollback becomes eligible when the bundle says rolling back is
 wrong, an eligible one always targets the labelled revision, and blocked ones say why.
@@ -11,22 +11,25 @@ from pathlib import Path
 import pytest
 
 from rr_domain.policy import PolicyInput, ServiceView, evaluate
+from rr_eval.runner import collected_for
 from rr_telemetry.fixtures import list_bundles, load_bundle
 from rr_worker.agent.adapters import ReplayModel
 from rr_worker.agent.agent import run_agent
-from tests.worker.helpers import T0, collected_for
+from tests.worker.helpers import T0
 
 BUNDLES = list_bundles("fixtures")
-PROMPT = Path("prompts/investigator_v1.md").read_text()
+PROMPTS = ["investigator_v1", "investigator_v2"]
 
 
+@pytest.mark.parametrize("version", PROMPTS)
 @pytest.mark.parametrize("name", BUNDLES)
-async def test_policy_matches_the_label(name: str) -> None:
+async def test_policy_matches_the_label(name: str, version: str) -> None:
     bundle = load_bundle("fixtures", name)
     expected = bundle.expected
-    collected = await collected_for(name)
-    prompt = PROMPT
-    outcome = await run_agent(ReplayModel("fixtures", "investigator_v1"), prompt, collected, name)
+    collected = await collected_for(name, "fixtures", "runbooks")  # at the recorded minute
+    prompt = Path(f"prompts/{version}.md").read_text()
+    outcome = await run_agent(ReplayModel("fixtures", version), prompt, collected, name)
+    assert outcome.source == "model", outcome.validation_errors  # recordings still line up
     result = evaluate(
         PolicyInput(
             report=outcome.report,

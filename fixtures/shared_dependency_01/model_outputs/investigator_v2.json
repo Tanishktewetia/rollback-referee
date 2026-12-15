@@ -1,0 +1,33 @@
+{
+  "model_id": "gpt-5.6-sol",
+  "prompt_version": "investigator_v2",
+  "recorded_at": "2026-12-15",
+  "investigated_at_min": 5,
+  "text": "{\"outcome\":\"likely_cause\",\"hypotheses\":[{\"cause\":\"shared_dependency\",\"statement\":\"Both serving revisions developed the same payments-stub timeout, and probes against both revisions ended with 504 failures.\",\"supporting_evidence_ids\":[\"ev-cross_revision_errors-1\",\"ev-error_group-1\",\"ev-error_group-2\",\"ev-probe_results-1\",\"ev-probe_results-2\"],\"contradicting_evidence_ids\":[\"ev-deploy_timing-1\"],\"confidence\":\"high\"},{\"cause\":\"revision_regression\",\"statement\":\"checkout-00043-ruz received traffic 9 minutes before the alert, but checkout-00042-vop also reached a 13.9% incident error rate with the same timeout.\",\"supporting_evidence_ids\":[\"ev-deploy_timing-1\"],\"contradicting_evidence_ids\":[\"ev-revision_metrics-3\",\"ev-cross_revision_errors-1\",\"ev-error_group-2\",\"ev-probe_results-1\"],\"confidence\":\"low\"}],\"missing_information\":[],\"recommended_next_step\":\"Investigate payments-stub latency and availability, then confirm recovery using per-revision 5xx metrics and checkout probes.\",\"suspect_revision\":null}",
+  "repair_text": null,
+  "hard_reasons": [
+    "shared_spike_after_deploy"
+  ],
+  "tool_calls": [],
+  "pricing_usd_per_m": {
+    "gpt-5.6-luna": [
+      0.2,
+      1.2
+    ],
+    "gpt-5.6-sol": [
+      null,
+      null
+    ]
+  },
+  "usage": {
+    "input_tokens": 3184,
+    "output_tokens": 475,
+    "cost_usd": 0.0
+  },
+  "live_result": {
+    "source": "model",
+    "validation_errors": [],
+    "model_error": null,
+    "latency_ms": 7612
+  }
+}

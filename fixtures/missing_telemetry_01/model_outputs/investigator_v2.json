@@ -1,0 +1,33 @@
+{
+  "model_id": "gpt-5.6-sol",
+  "prompt_version": "investigator_v2",
+  "recorded_at": "2026-12-15",
+  "investigated_at_min": 5,
+  "text": "{\"outcome\":\"insufficient_evidence\",\"hypotheses\":[{\"cause\":\"revision_regression\",\"statement\":\"checkout-00067-pwc is the likely source: failures began with its traffic shift, while checkout-00066-ztl remained healthy.\",\"supporting_evidence_ids\":[\"ev-revision_metrics-2\",\"ev-revision_metrics-3\",\"ev-cross_revision_errors-1\",\"ev-deploy_timing-1\",\"ev-revision_history-1\",\"ev-probe_results-1\",\"ev-probe_results-2\"],\"contradicting_evidence_ids\":[],\"confidence\":\"medium\"},{\"cause\":\"shared_dependency\",\"statement\":\"A shared dependency failure is unlikely because errors were revision-specific and the previous revision's probe remained healthy.\",\"supporting_evidence_ids\":[],\"contradicting_evidence_ids\":[\"ev-cross_revision_errors-1\",\"ev-revision_metrics-2\",\"ev-revision_metrics-3\",\"ev-probe_results-1\",\"ev-probe_results-2\"],\"confidence\":\"low\"}],\"missing_information\":[\"Error groups are unavailable because the logging read failed with permission denied; they are needed to check for a shared dependency failure signature.\"],\"recommended_next_step\":\"Restore logging read access and retrieve incident error groups, then compare their fingerprints before the human rollback decision.\",\"suspect_revision\":\"checkout-00067-pwc\"}",
+  "repair_text": null,
+  "hard_reasons": [
+    "telemetry_read_failed"
+  ],
+  "tool_calls": [],
+  "pricing_usd_per_m": {
+    "gpt-5.6-luna": [
+      0.2,
+      1.2
+    ],
+    "gpt-5.6-sol": [
+      null,
+      null
+    ]
+  },
+  "usage": {
+    "input_tokens": 2918,
+    "output_tokens": 571,
+    "cost_usd": 0.0
+  },
+  "live_result": {
+    "source": "model",
+    "validation_errors": [],
+    "model_error": null,
+    "latency_ms": 8748
+  }
+}

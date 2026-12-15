@@ -202,6 +202,7 @@ def _pctl(values: list[float], q: float) -> float | None:
 @dataclass
 class Summary:
     mode: str
+    prompt_version: str
     agent: ArmScore
     rules: ArmScore
     raw: RawRuleScore
@@ -218,15 +219,16 @@ class Summary:
     def headline(self) -> str:
         a, r = self.agent, self.rules
         return (
-            f"{self.fixtures} fixtures ({self.mode}). Agent: {a.outcome_correct}/{a.fixtures} "
-            f"outcomes, {len(a.false_rollbacks)} false rollbacks, diagnosis "
+            f"{self.fixtures} fixtures ({self.mode}, {self.prompt_version}). "
+            f"Agent: {a.outcome_correct}/{a.fixtures} outcomes, "
+            f"{len(a.false_rollbacks)} false rollbacks, diagnosis "
             f"{a.diagnosis_correct}/{a.diagnosis_scored}. Rules+policy: "
             f"{r.outcome_correct}/{r.fixtures} outcomes, {len(r.false_rollbacks)} false "
             f"rollbacks. Raw rule: {len(self.raw.false_rollbacks)} false rollbacks."
         )
 
 
-def score(results: list[FixtureResult], mode: str) -> Summary:
+def score(results: list[FixtureResult], mode: str, prompt_version: str = "") -> Summary:
     lat = [float(r.recorded["latency_ms"]) for r in results if r.recorded.get("latency_ms")]
     by_model: dict[str, list[float]] = {}
     for r in results:
@@ -235,6 +237,7 @@ def score(results: list[FixtureResult], mode: str) -> Summary:
     priced = [r for r in results if r.recorded.get("cost_usd") is not None]
     return Summary(
         mode=mode,
+        prompt_version=prompt_version,
         agent=score_arm(results, "agent"),
         rules=score_arm(results, "rules"),
         raw=score_raw_rule(results),

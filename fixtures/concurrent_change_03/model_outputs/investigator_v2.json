@@ -1,0 +1,31 @@
+{
+  "model_id": "gpt-5.6-luna",
+  "prompt_version": "investigator_v2",
+  "recorded_at": "2026-12-15",
+  "investigated_at_min": 5,
+  "text": "{\"outcome\":\"likely_cause\",\"hypotheses\":[{\"cause\":\"revision_regression\",\"statement\":\"checkout-00242-xrj had a 14.99% incident error rate versus 0.18% on checkout-00241-kuh; failures began at traffic shift and its probes all failed.\",\"supporting_evidence_ids\":[\"ev-revision_metrics-2\",\"ev-revision_metrics-3\",\"ev-cross_revision_errors-1\",\"ev-deploy_timing-1\",\"ev-probe_results-1\",\"ev-probe_results-2\",\"ev-revision_history-1\"],\"contradicting_evidence_ids\":[],\"confidence\":\"high\"},{\"cause\":\"shared_dependency\",\"statement\":\"A SQLAlchemy QueuePool timeout occurred 82 times, but errors were not present on every serving revision and were concentrated on checkout-00242-xrj.\",\"supporting_evidence_ids\":[\"ev-error_group-1\"],\"contradicting_evidence_ids\":[\"ev-cross_revision_errors-1\",\"ev-revision_metrics-2\",\"ev-probe_results-1\"],\"confidence\":\"low\"},{\"cause\":\"config_change\",\"statement\":\"The revisions use the same environment fingerprint, and the evidence says same_image_but_env_changed is false.\",\"supporting_evidence_ids\":[\"ev-deploy_timing-1\",\"ev-revision_history-1\"],\"contradicting_evidence_ids\":[\"ev-revision_metrics-3\",\"ev-probe_results-2\"],\"confidence\":\"low\"}],\"missing_information\":[],\"recommended_next_step\":\"Have on-call follow the runbook by shifting traffic away from checkout-00242-xrj, then confirm 5xx recovery and healthy synthetic probes.\",\"suspect_revision\":\"checkout-00242-xrj\"}",
+  "repair_text": null,
+  "hard_reasons": [],
+  "tool_calls": [],
+  "pricing_usd_per_m": {
+    "gpt-5.6-luna": [
+      0.2,
+      1.2
+    ],
+    "gpt-5.6-sol": [
+      null,
+      null
+    ]
+  },
+  "usage": {
+    "input_tokens": 2993,
+    "output_tokens": 566,
+    "cost_usd": 0.001278
+  },
+  "live_result": {
+    "source": "model",
+    "validation_errors": [],
+    "model_error": null,
+    "latency_ms": 5148
+  }
+}

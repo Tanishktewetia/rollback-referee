@@ -58,7 +58,7 @@ class Settings(BaseSettings):
     # to 95 s per call, so each call is capped and retried inside a total budget.
     model_timeout_s: float = 120.0
     model_call_timeout_s: float = 40.0
-    prompt_version: str = "investigator_v1"
+    prompt_version: str = "investigator_v2"
     prompts_dir: str = "prompts"
     runbooks_dir: str = "runbooks"
 
