@@ -4,13 +4,20 @@ server {
     root /usr/share/nginx/html;
     server_tokens off;
 
+    # Re-resolve the API host every 30 s instead of pinning the address nginx saw at
+    # startup, which goes stale when the API is redeployed or its container recreated.
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=30s ipv6=off;
+
     add_header X-Content-Type-Options nosniff always;
     add_header Referrer-Policy no-referrer always;
     add_header X-Frame-Options DENY always;
     add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://*.supabase.co; frame-ancestors 'none'; base-uri 'none'; form-action 'self'" always;
 
     location /v1/ {
-        proxy_pass ${API_UPSTREAM};
+        # A variable makes nginx use the resolver above; with no URI part, the request
+        # path is passed through unchanged.
+        set $api_upstream ${API_UPSTREAM};
+        proxy_pass $api_upstream;
         # Cloud Run routes by host name, so send the API's own host (and its SNI),
         # not the dashboard's.
         proxy_set_header Host $proxy_host;

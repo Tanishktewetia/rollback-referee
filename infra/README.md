@@ -43,3 +43,6 @@ every green CI run on `main`.
   are deliberately public so a load generator can reach them.
 - The probe runs every minute, incident or not. Pausing it outside VERIFYING (as the plan
   suggests) would cut a few dollars a month and is not done yet.
+- The dashboard's nginx re-resolves the API host through the nameserver in the
+  container's `/etc/resolv.conf`. That is verified under compose (it survives the API
+  container being recreated) but not yet on Cloud Run.
