@@ -22,10 +22,11 @@ import json
 import os
 import subprocess
 import sys
+import time
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -35,14 +36,14 @@ from rr_common.settings import Settings
 from rr_db.engine import make_engine, make_sessionmaker
 from rr_db.models import Action, Incident, Investigation, VerificationRun
 from rr_domain.policy import PolicyInput, ServiceView, evaluate
-from rr_domain.ports import FakeClock
+from rr_domain.ports import FakeClock, ModelResult
 from rr_domain.schemas import InvestigationReport
 from rr_domain.states import IncidentState
 from rr_eval.baseline import RuleModel, as_report, decide
 from rr_eval.harness import APPROVE_AFTER_MIN, EVAL_T0, MAX_MINUTES, SERVICE, script_for
 from rr_eval.world import World
 from rr_telemetry.fixtures import FixtureTelemetry, list_bundles, load_bundle
-from rr_worker.agent.adapters import InvestigatorModel
+from rr_worker.agent.adapters import InvestigatorModel, ModelRequest
 from rr_worker.evidence import INGESTION_LAG, Collected, collect
 from rr_worker.runbooks import FileRunbooks
 
@@ -71,6 +72,10 @@ class ArmResult:
     applied: bool = False
     verification: str | None = None
     settled_at_min: int | None = None
+    latency_ms: int | None = None  # model time for the investigation
+    cost_usd: float | None = None
+    input_tokens: int = 0
+    output_tokens: int = 0
 
 
 @dataclass
@@ -93,6 +98,10 @@ class FixtureResult:
 
     def to_json(self) -> dict[str, Any]:
         return asdict(self)
+
+    @classmethod
+    def from_json(cls, d: dict[str, Any]) -> FixtureResult:
+        return cls(**{**d, "agent": ArmResult(**d["agent"]), "rules": ArmResult(**d["rules"])})
 
 
 async def collected_for(name: str, fixtures_dir: str, runbooks_dir: str) -> Collected:
@@ -172,6 +181,9 @@ async def run_arm(world: World, name: str, fixtures_dir: str) -> ArmResult:
             out.unsupported_before_validation = inv.unsupported_claims_before_validation
             out.policy_outcome = inv.policy_outcome
             out.policy_reasons = list(inv.policy_reasons or [])
+            out.latency_ms = inv.latency_ms
+            out.cost_usd = float(inv.cost_usd)
+            out.input_tokens, out.output_tokens = inv.input_tokens, inv.output_tokens
         action = (
             (await s.execute(select(Action).where(Action.incident_id == inc.id))).scalars().first()
         )
@@ -216,6 +228,40 @@ def _recorded(fixtures_dir: str, name: str, prompt_version: str) -> dict[str, An
     }
 
 
+class TimedModel:
+    """Times the live model calls per fixture. The worker's own latency field is wall
+    time on the eval's fake clock, which is always 0."""
+
+    def __init__(self, inner: InvestigatorModel):
+        self.inner = inner
+        self.model_id = inner.model_id
+        self.ms: dict[str, int] = {}
+
+    async def run(self, request: ModelRequest) -> ModelResult:
+        started = time.monotonic()
+        try:
+            return await self.inner.run(request)
+        finally:
+            key = request.fixture or ""
+            self.ms[key] = self.ms.get(key, 0) + int((time.monotonic() - started) * 1000)
+
+
+def _measured(agent: ArmResult, settings: Settings) -> dict[str, Any]:
+    """Latency and cost of a live run, with unpriced deployments reported as unknown."""
+    model = agent.model_id or "unknown"
+    hard = settings.azure_openai_deployment_hard or ""
+    unpriced = bool(hard) and hard in model and settings.azure_price_input_per_m_hard is None
+    return {
+        "model_id": model,
+        "recorded_at": datetime.now(UTC).date().isoformat(),
+        "latency_ms": agent.latency_ms,
+        "source": agent.source,
+        "input_tokens": agent.input_tokens,
+        "output_tokens": agent.output_tokens,
+        "cost_usd": None if unpriced else agent.cost_usd,
+    }
+
+
 async def run_fixture(
     name: str, settings: Settings, sessions: Any, agent_model: InvestigatorModel
 ) -> FixtureResult:
@@ -228,11 +274,17 @@ async def run_fixture(
     agent_world = World.build(settings, sessions, FakeClock(EVAL_T0))
     agent_world.worker.model = agent_model
     agent = await run_arm(agent_world, name, settings.fixtures_dir)
+    if isinstance(agent_model, TimedModel):
+        agent.latency_ms = agent_model.ms.pop(name, None)
 
     rules_world = World.build(settings, sessions, FakeClock(EVAL_T0))
     rules_world.worker.model = RuleModel({name: as_report(verdict, collected)})
     rules = await run_arm(rules_world, name, settings.fixtures_dir)
 
+    if settings.model == "replay":
+        recorded = _recorded(settings.fixtures_dir, name, settings.prompt_version)
+    else:
+        recorded = _measured(agent, settings)
     return FixtureResult(
         name=name,
         family=exp.family,
@@ -247,7 +299,7 @@ async def run_fixture(
         rules=rules,
         rule_rollback=verdict.rollback,
         rule_reason=verdict.reason,
-        recorded=_recorded(settings.fixtures_dir, name, settings.prompt_version),
+        recorded=recorded,
         prompt_version=settings.prompt_version,
     )
 
@@ -318,24 +370,32 @@ def eval_settings(database_url: str, model: str, prompt_version: str | None = No
 
 
 async def run_all(
-    names: list[str], model: str, prompt_version: str | None = None
-) -> list[FixtureResult]:
+    names: list[str], model: str, prompt_version: str | None = None, runs: int = 1
+) -> list[list[FixtureResult]]:
+    """One list of results per run. Replay is deterministic, so it always runs once."""
     from rr_worker.main import build_deps
 
     with eval_database() as url:
         settings = eval_settings(url, model, prompt_version)
         engine = make_engine(url)
         sessions = make_sessionmaker(engine)
-        agent_model = build_deps(settings, clock=FakeClock(EVAL_T0)).model
-        results = []
+        agent_model: InvestigatorModel = build_deps(settings, clock=FakeClock(EVAL_T0)).model
+        if model != "replay":
+            agent_model = TimedModel(agent_model)
+        all_runs: list[list[FixtureResult]] = []
         try:
-            for name in names:
-                r = await run_fixture(name, settings, sessions, agent_model)
-                results.append(r)
-                print(_line(r), flush=True)
+            for i in range(runs if model != "replay" else 1):
+                if runs > 1:
+                    print(f"--- run {i + 1}/{runs}", flush=True)
+                results = []
+                for name in names:
+                    r = await run_fixture(name, settings, sessions, agent_model)
+                    results.append(r)
+                    print(_line(r), flush=True)
+                all_runs.append(results)
         finally:
             await engine.dispose()
-    return results
+    return all_runs
 
 
 def _line(r: FixtureResult) -> str:
@@ -359,21 +419,38 @@ def main() -> None:
     )
     parser.add_argument("--report", help="write the Markdown report here")
     parser.add_argument("--json", help="write raw per-fixture results here")
-    args = parser.parse_args()
-    names = args.fixtures or list_bundles(ROOT / "fixtures")
-    results = asyncio.run(run_all(names, args.model, args.prompt))
-    summary = score(
-        results, args.model, prompt_version=results[0].prompt_version if results else ""
+    parser.add_argument("--runs", type=int, default=1, help="live mode: repeat each fixture")
+    parser.add_argument(
+        "--from-json",
+        help="re-render saved results (from --json) instead of running; "
+        "pass --when/--commit to describe the original run",
     )
+    parser.add_argument("--when", help="with --from-json: when the run happened")
+    parser.add_argument("--commit", help="with --from-json: the commit the run used")
+    args = parser.parse_args()
+    if args.from_json:
+        saved = json.loads(Path(args.from_json).read_text())
+        runs = [[FixtureResult.from_json(r) for r in results] for results in saved]
+    else:
+        names = args.fixtures or list_bundles(ROOT / "fixtures")
+        runs = asyncio.run(run_all(names, args.model, args.prompt, args.runs))
+    version = runs[0][0].prompt_version if runs and runs[0] else ""
+    summaries = [score(results, args.model, prompt_version=version) for results in runs]
     if args.json:
-        Path(args.json).write_text(json.dumps([r.to_json() for r in results], indent=1) + "\n")
+        data = [[r.to_json() for r in results] for results in runs]
+        Path(args.json).write_text(json.dumps(data, indent=1) + "\n")
     if args.report:
-        Path(args.report).write_text(render(results, summary))
+        Path(args.report).write_text(
+            render(runs[0], summaries[0], runs, summaries, when=args.when, commit=args.commit)
+        )
         print(f"wrote {args.report}")
-    failures = gate_failures(results, summary)
+    failures = [
+        f for results, s in zip(runs, summaries, strict=True) for f in gate_failures(results, s)
+    ]
     for f in failures:
         print(f"FAIL: {f}", file=sys.stderr)
-    print(summary.headline())
+    for s in summaries:
+        print(s.headline())
     sys.exit(1 if failures else 0)
 
 

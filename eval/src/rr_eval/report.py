@@ -75,13 +75,82 @@ def _diag(r: FixtureResult, a: ArmResult) -> str:
     return f"{'✅' if d else '❌'} {shown}"
 
 
-def render(results: list[FixtureResult], s: Summary) -> str:
+def _spread(runs: list[list[FixtureResult]], summaries: list[Summary]) -> list[str]:
+    """Mean and range of the headline numbers across repeated live runs."""
+
+    def row(label: str, values: list[float], fmt: str = "{:.0f}") -> str:
+        mean = sum(values) / len(values)
+        cells = " | ".join(fmt.format(v) for v in values)
+        # A mean of counts keeps its fraction (0.33, not 0); whole means print bare.
+        mean_s = f"{mean:.2f}".rstrip("0").rstrip(".") if fmt == "{:.0f}" else fmt.format(mean)
+        return (
+            f"| {label} | {cells} | {mean_s} | "
+            f"{fmt.format(min(values))}-{fmt.format(max(values))} |"
+        )
+
+    n = len(summaries)
+    lines = [
+        f"## Spread across {n} live runs",
+        "",
+        f"Every fixture was investigated {n} times by the live model; the tables above show "
+        "run 1. Mean and range per metric:",
+        "",
+        "| Metric | " + " | ".join(f"Run {i + 1}" for i in range(n)) + " | Mean | Range |",
+        "|---|" + "---|" * (n + 2),
+        row(f"Outcome correct (of {len(runs[0])})", [x.agent.outcome_correct for x in summaries]),
+        row("False rollbacks", [len(x.agent.false_rollbacks) for x in summaries]),
+        row("Diagnosis correct", [x.agent.diagnosis_correct for x in summaries]),
+        row(
+            f"Correct abstention (of {summaries[0].agent.abstention_scored})",
+            [x.agent.abstained_correctly for x in summaries],
+        ),
+        row(
+            "Unsupported claims before validation", [x.agent.unsupported_before for x in summaries]
+        ),
+        row("Fallbacks", [len(x.agent.fallbacks) for x in summaries]),
+        row(
+            "Model time p50 (s)",
+            [(x.latency_p50_ms or 0) / 1000 for x in summaries],
+            "{:.1f}",
+        ),
+        row(
+            "Model time p95 (s)",
+            [(x.latency_p95_ms or 0) / 1000 for x in summaries],
+            "{:.1f}",
+        ),
+        "",
+    ]
+    unstable = []
+    for i, r in enumerate(runs[0]):
+        oks = [expected_outcome_met(run[i], run[i].agent) for run in runs]
+        diags = [diagnosis_correct(run[i], run[i].agent) for run in runs]
+        if len(set(oks)) > 1 or len({d for d in diags if d is not None}) > 1:
+            unstable.append(
+                f"- `{r.name}`: outcome {sum(oks)}/{n} runs, diagnosis "
+                f"{sum(1 for d in diags if d)}/{n} runs"
+            )
+    lines += ["Fixtures whose result changed between runs:", ""]
+    lines += unstable or ["- none"]
+    lines.append("")
+    return lines
+
+
+def render(
+    results: list[FixtureResult],
+    s: Summary,
+    runs: list[list[FixtureResult]] | None = None,
+    summaries: list[Summary] | None = None,
+    when: str | None = None,
+    commit: str | None = None,
+) -> str:
+    """Render the report. ``when``/``commit`` describe the run when re-rendering saved
+    results; by default they are now and the current checkout."""
     a, ru, raw = s.agent, s.rules, s.raw
-    when = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
+    when = when or datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
     lines = [
         f"# Evaluation: {when}",
         "",
-        f"Commit `{_git_sha()}`, mode `{s.mode}`, {s.fixtures} fixtures, prompt "
+        f"Commit `{commit or _git_sha()}`, mode `{s.mode}`, {s.fixtures} fixtures, prompt "
         f"`{s.prompt_version}`, policy `v1`, recovery policy `v1`.",
         "",
         "Each fixture runs end to end through the real system in one process: intake, "
@@ -128,10 +197,15 @@ def render(results: list[FixtureResult], s: Summary) -> str:
         f"False rollbacks, agent: {_names(a.false_rollbacks)}. Rules + policy: "
         f"{_names(ru.false_rollbacks)}. Raw rule: {_names(raw.false_rollbacks)}.",
         "",
-        "## Latency and cost (from the live recordings)",
+        "## Latency and cost "
+        + ("(from the live recordings)" if s.mode == "replay" else "(measured in this run)"),
         "",
-        "Replay takes milliseconds, so these come from the live run that produced each "
-        "recording: one investigation per fixture, model call included.",
+        (
+            "Replay takes milliseconds, so these come from the live run that produced each "
+            "recording: one investigation per fixture, model calls included."
+            if s.mode == "replay"
+            else "Model time per investigation, tool calls and any repair included."
+        ),
         "",
         f"- Alert-to-report model time: p50 {_ms(s.latency_p50_ms)}, "
         f"p95 {_ms(s.latency_p95_ms)} across {sum(len(v) for v in s.latency_by_model.values())} "
@@ -139,7 +213,7 @@ def render(results: list[FixtureResult], s: Summary) -> str:
     ]
     for model, vals in sorted(s.latency_by_model.items()):
         lines.append(
-            f"  - `{model}`: {len(vals)} investigations, median "
+            f"  - `{model}`: {len(vals)} investigation{'s' if len(vals) != 1 else ''}, median "
             f"{_ms(sorted(vals)[len(vals) // 2])}, max {_ms(max(vals))}"
         )
     if s.cost_priced_n:
@@ -214,6 +288,8 @@ def render(results: list[FixtureResult], s: Summary) -> str:
             + ". On these the policy gates, not the model, decide the outcome; the model "
             "adds the diagnosis and the written reasoning.",
         ]
+    if runs and summaries and len(runs) > 1:
+        lines += ["", *_spread(runs, summaries)]
     lines += [
         "",
         "## Per fixture",

@@ -149,3 +149,24 @@ async def test_end_to_end(
     assert r.agent.source == "model"  # the replay matched the recording
     assert expected_outcome_met(r, r.agent)
     assert not false_rollback(r, r.agent)
+
+
+def test_saved_live_results_re_render_identically() -> None:
+    """--from-json rebuilds results exactly, so a paid live run never has to be repeated."""
+    import json
+    from pathlib import Path
+
+    from rr_eval.metrics import score
+
+    path = Path("eval/results/2026-12-16-investigator_v2-live-x3.json")
+    saved = json.loads(path.read_text())
+    runs = [[FixtureResult.from_json(r) for r in results] for results in saved]
+    assert [[r.to_json() for r in results] for results in runs] == saved
+    summaries = [
+        score(results, "azure_openai", prompt_version="investigator_v2") for results in runs
+    ]
+    md = render(runs[0], summaries[0], runs, summaries, when="then", commit="abc1234")
+    assert md.startswith("# Evaluation: then") and "Commit `abc1234`" in md
+    # three runs with 1, 0, 0 unsupported claims: the mean keeps its fraction
+    assert "| Unsupported claims before validation | 1 | 0 | 0 | 0.33 | 0-1 |" in md
+    assert "1 investigation, median" in md
