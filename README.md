@@ -28,7 +28,7 @@ These numbers come from [the recorded run](eval/results/2026-12-16-investigator_
 What the numbers mean:
 
 - **The policy does the refusing.** Rules + policy also has 0 false rollbacks. The model's value is in the diagnosis: it is right on 25 fixtures where the rules get 14. It also knows when not to answer: missing telemetry makes the rules guess, while prompt v2 abstains.
-- **Where it loses.** The remaining misses are over-abstention. `low_traffic_04` and `shared_dependency_02` came back `insufficient_evidence` where a cause was knowable. Every miss is listed in each report.
+- **Where it loses.** All three misses in the recorded run are over-abstention: `low_traffic_01`, `low_traffic_04` and `shared_dependency_02` came back `insufficient_evidence` where a cause was knowable. Across the three live runs, `low_traffic_04` abstained every time, and `low_traffic_01`, `shared_dependency_02` and `shared_dependency_03` flipped between the right cause and abstaining; none named a wrong cause. Every miss is listed in each report.
 - **Not measured yet.** False recovery on real staging traffic needs the hosted deployment ([infra/](infra/)). Until then, the "0" above comes from fixtures, not production.
 
 Prompt v1 reached 26/30, abstaining correctly on only 1 of 5 fixtures with missing telemetry ([report](eval/results/2026-12-16-investigator_v1.md)). Rule 7 in v2 fixed that ([ADR 0011](docs/decisions/0011-prompt-v2-abstains-on-gaps.md)).
