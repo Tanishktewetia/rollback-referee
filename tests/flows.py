@@ -93,3 +93,20 @@ async def approve(deps: WorkerDeps, action: Action, decision: str = "approve") -
         deps.sessions,
         deps.clock,
     )
+
+
+async def drive(deps: WorkerDeps, executor: object, minutes: int) -> None:
+    """Advance the fake clock a minute at a time, running every due job each minute."""
+    from rr_db.runner import run_one
+    from rr_executor.main import HANDLERS as EXECUTOR_HANDLERS
+    from rr_worker.main import HANDLERS as WORKER_HANDLERS
+
+    clock = deps.clock
+    assert isinstance(clock, FakeClock)
+    for _ in range(minutes):
+        while await run_one(deps, WORKER_HANDLERS) or await run_one(
+            executor,
+            EXECUTOR_HANDLERS,  # type: ignore[arg-type]
+        ):
+            pass
+        clock.advance(minutes=1)

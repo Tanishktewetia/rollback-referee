@@ -17,18 +17,18 @@ import uuid
 from datetime import datetime
 from typing import Literal
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from rr_api.auth import OperatorRole
 from rr_api.deps import ClockDep, SessionsDep
 from rr_db import jobs
 from rr_db.actions import expire_action
 from rr_db.engine import transaction
-from rr_db.models import Action, Decision
+from rr_db.models import Action, Decision, Job
 from rr_db.repositories import Conflict, audit, transition_action, transition_incident
 from rr_domain.states import ActionState, IncidentState
 
@@ -50,6 +50,23 @@ class DecisionOut(BaseModel):
     action_state: str
     action_version: int
     reason: str
+
+
+async def _dispatch_now(
+    request: Request, sessions: async_sessionmaker[AsyncSession], action_id: uuid.UUID
+) -> None:
+    """With Cloud Tasks, wake the executor now instead of at the next sweep."""
+    from rr_api.routes.internal import dispatcher
+
+    d = dispatcher(request)
+    if d.settings.job_dispatch != "cloud_tasks":
+        return
+    async with sessions() as s:
+        job = (
+            await s.execute(select(Job).where(Job.dedup_key == execute_dedup_key(action_id)))
+        ).scalar_one_or_none()
+    if job is not None:
+        await d.dispatch([job])
 
 
 def execute_dedup_key(action_id: uuid.UUID) -> str:
@@ -79,9 +96,11 @@ async def decide(
     principal: OperatorRole,
     sessions: SessionsDep,
     clock: ClockDep,
+    request: Request = None,  # type: ignore[assignment]  # injected by FastAPI
 ) -> DecisionOut:
     now = clock.now()
     expired = False
+    result: DecisionOut | None = None
     try:
         async with transaction(sessions) as s:
             action = await s.get(Action, action_id, with_for_update=True)
@@ -117,10 +136,14 @@ async def decide(
                     updated = await _approve(s, action, principal.actor, now)
                 else:
                     updated = await _reject(s, action, principal.actor, body.reason, now)
-                return _out(decision, updated)
+                result = _out(decision, updated)
     except IntegrityError as exc:
         # uq_actions_service_in_flight: another action for this service is executing.
         raise _conflict("another action for this service is approved or in flight") from exc
+    if result is not None:
+        if request is not None and result.action_state == ActionState.APPROVED.value:
+            await _dispatch_now(request, sessions, action_id)
+        return result
     # Only the expiry path gets here: EXPIRED is committed, then the caller hears 409.
     raise _conflict("proposal expired" if expired else "proposal is no longer pending")
 

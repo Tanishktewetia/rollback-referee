@@ -29,6 +29,7 @@ from rr_telemetry.factory import telemetry_for
 from rr_worker.agent.adapters import Pricing, build_model
 from rr_worker.investigation import WorkerDeps, run_investigation
 from rr_worker.runbooks import FileRunbooks
+from rr_worker.verification import run_verification
 
 
 async def run_expire(deps: WorkerDeps, job: jobs.ClaimedJob) -> None:
@@ -40,7 +41,11 @@ async def run_expire(deps: WorkerDeps, job: jobs.ClaimedJob) -> None:
         await jobs.complete(s, job, now)
 
 
-HANDLERS: dict[str, Handler] = {"investigate": run_investigation, "expire_action": run_expire}
+HANDLERS: dict[str, Handler] = {
+    "investigate": run_investigation,
+    "verify": run_verification,
+    "expire_action": run_expire,
+}
 
 
 def build_deps(settings: Settings, clock: Clock | None = None) -> WorkerDeps:

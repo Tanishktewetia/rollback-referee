@@ -1,0 +1,114 @@
+"""The sweep: leases, overdue proposals, stuck UNKNOWN actions, Cloud Tasks dispatch."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+from typing import Any
+
+import pytest
+from sqlalchemy import select, update
+
+from rr_api.dispatch import CloudTasksDispatcher
+from rr_api.sweep import sweep
+from rr_db import jobs
+from rr_db.engine import transaction
+from rr_db.models import Action, Job
+from rr_domain.ports import FakeClock
+from rr_worker.investigation import WorkerDeps
+from tests.factories import settings_for
+from tests.flows import approve, investigate, proposal
+
+pytestmark = pytest.mark.integration
+
+
+class FakeTasks:
+    def __init__(self) -> None:
+        self.tasks: list[Any] = []
+
+    async def create_task(self, *, parent: str, task: Any) -> Any:
+        from google.api_core import exceptions as gexc
+
+        if any(t.name == task.name for t in self.tasks):
+            raise gexc.AlreadyExists("task exists")
+        self.tasks.append(task)
+        return task
+
+
+async def test_reclaims_expired_leases(deps: WorkerDeps, clock: FakeClock) -> None:
+    from rr_api.intake import process_push  # noqa: F401  (ensures app modules import)
+
+    async with transaction(deps.sessions) as s:
+        import uuid
+
+        await jobs.enqueue(
+            s, type="verify", aggregate_id=uuid.uuid4(), dedup_key="x", payload={}, now=clock.now()
+        )
+        claimed = await jobs.claim(s, types=["verify"], owner="dead", now=clock.now(), lease_s=60)
+    assert claimed is not None
+    clock.advance(minutes=2)
+    r = await sweep(deps.sessions, clock.now())
+    assert r.reclaimed == 1
+    async with deps.sessions() as s:
+        assert (await s.get(Job, claimed.id)).status == "pending"  # type: ignore[union-attr]
+
+
+async def test_expires_overdue_proposals(deps: WorkerDeps, clock: FakeClock) -> None:
+    a = await proposal(deps, await investigate(deps, "revision_regression_01"))
+    clock.advance(minutes=11)
+    r = await sweep(deps.sessions, clock.now())
+    assert r.expired == 1
+    async with deps.sessions() as s:
+        assert (await s.get(Action, a.id)).state == "EXPIRED"  # type: ignore[union-attr]
+    assert (await sweep(deps.sessions, clock.now())).expired == 0  # idempotent
+
+
+async def test_queues_reconcile_for_stuck_unknown_actions(
+    deps: WorkerDeps, clock: FakeClock
+) -> None:
+    a = await proposal(deps, await investigate(deps, "revision_regression_01"))
+    await approve(deps, a)
+    async with transaction(deps.sessions) as s:
+        await s.execute(
+            update(Action).where(Action.id == a.id).values(state="UNKNOWN", updated_at=clock.now())
+        )
+    assert (await sweep(deps.sessions, clock.now())).reconciles_queued == 0  # too recent
+    clock.advance(minutes=3)
+    assert (await sweep(deps.sessions, clock.now())).reconciles_queued == 1
+    assert (await sweep(deps.sessions, clock.now())).reconciles_queued == 0  # same minute
+    async with deps.sessions() as s:
+        types = (await s.execute(select(Job.type))).scalars().all()
+    assert "reconcile" in types
+
+
+async def test_dispatches_due_jobs_to_the_right_service_once(
+    deps: WorkerDeps, clock: FakeClock, database_url: str
+) -> None:
+    a = await proposal(deps, await investigate(deps, "revision_regression_01"))
+    await approve(deps, a)
+    settings = settings_for(
+        database_url,
+        job_dispatch="cloud_tasks",
+        cloud_tasks_queue="projects/p/locations/l/queues/rr-jobs",
+        tasks_service_account="tasks@p.iam.gserviceaccount.com",
+        worker_url="https://worker.example",
+        executor_url="https://executor.example/",
+    )
+    fake = FakeTasks()
+    d = CloudTasksDispatcher(settings, fake)
+    r1 = await sweep(deps.sessions, clock.now(), d)
+    r2 = await sweep(deps.sessions, clock.now(), d)
+    assert r1.dispatched >= 1 and r2.dispatched == 0
+    urls = {t.http_request.url for t in fake.tasks}
+    assert any(u.startswith("https://executor.example/internal/jobs/") for u in urls)
+    t = next(t for t in fake.tasks if "executor" in t.http_request.url)
+    assert t.http_request.oidc_token.audience == "https://executor.example"
+    assert t.http_request.oidc_token.service_account_email == "tasks@p.iam.gserviceaccount.com"
+
+
+async def test_poll_mode_dispatches_nothing(deps: WorkerDeps, clock: FakeClock) -> None:
+    fake = FakeTasks()
+    await investigate(deps, "revision_regression_01")
+    r = await sweep(
+        deps.sessions, clock.now() + timedelta(minutes=1), CloudTasksDispatcher(deps.settings, fake)
+    )
+    assert r.dispatched == 0 and fake.tasks == []
