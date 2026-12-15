@@ -71,8 +71,15 @@ extend-exclude = ["apps/dashboard"]
 select = ["E", "F", "W", "I", "B", "UP", "SIM", "ASYNC", "RUF", "S", "DTZ"]
 ignore = ["S101"]  # assert is fine in tests
 
+[tool.ruff.lint.isort]
+known-first-party = [
+    "rr_common", "rr_domain", "rr_db", "rr_telemetry", "rr_api", "rr_worker",
+    "rr_executor", "rr_eval", "checkout_svc", "payments_stub",
+]
+
 [tool.ruff.lint.per-file-ignores]
 "tests/**" = ["S"]
+"migrations/versions/**" = ["E501"]
 
 [tool.mypy]
 python_version = "3.12"
