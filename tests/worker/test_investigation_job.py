@@ -8,7 +8,7 @@ from rr_domain.ports import FakeClock
 from rr_worker.investigation import WorkerDeps
 from rr_worker.main import HANDLERS
 from rr_worker.runner import run_one
-from tests.worker.conftest import post_fixture_alert
+from tests.flows import post_fixture_alert
 
 pytestmark = pytest.mark.integration
 

@@ -181,6 +181,11 @@ async def _get_or_create_investigation(
             )
         )
     ).scalar_one()
+    if inv.status == "pending":  # pre-created by an operator's rerun request
+        inv.status = "running"
+        inv.started_at = now
+        inv.cutoff_at = now - INGESTION_LAG
+        inv.prompt_version = settings.prompt_version
     return inv
 
 

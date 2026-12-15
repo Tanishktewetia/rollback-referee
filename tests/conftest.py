@@ -19,6 +19,8 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from rr_db.engine import make_engine, make_sessionmaker
 from rr_domain.ports import FakeClock
+from rr_worker.investigation import WorkerDeps
+from tests.flows import make_deps
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -80,3 +82,10 @@ def sessions(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
 @pytest.fixture
 def clock() -> FakeClock:
     return FakeClock(datetime(2026, 12, 1, 12, 0, tzinfo=UTC))
+
+
+@pytest.fixture
+async def deps(
+    database_url: str, sessions: async_sessionmaker[AsyncSession], clock: FakeClock
+) -> WorkerDeps:
+    return await make_deps(database_url, sessions, clock)

@@ -18,7 +18,7 @@ def settings_for(database_url: str, **overrides: Any) -> Settings:
         "app_env": "test",
         "database_url": database_url,
         "auth_mode": "dev",
-        "dev_jwt_secret": "test-secret",
+        "dev_jwt_secret": "test-secret-at-least-32-bytes-long",
         "internal_auth": "none",
         "model": "replay",
         "telemetry": "fixture",

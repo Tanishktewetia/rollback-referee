@@ -19,7 +19,9 @@ from fastapi import FastAPI, HTTPException, status
 from rr_common.internal_auth import InternalCaller
 from rr_common.logging import configure_logging
 from rr_common.settings import Settings, get_settings
-from rr_db.engine import make_engine, make_sessionmaker
+from rr_db import jobs
+from rr_db.actions import expire_action
+from rr_db.engine import make_engine, make_sessionmaker, transaction
 from rr_db.models import Incident
 from rr_domain.ports import Clock, SystemClock, TelemetryPort
 from rr_telemetry.factory import telemetry_for
@@ -28,7 +30,17 @@ from rr_worker.investigation import WorkerDeps, run_investigation
 from rr_worker.runbooks import FileRunbooks
 from rr_worker.runner import Handler, poll_forever, run_one
 
-HANDLERS: dict[str, Handler] = {"investigate": run_investigation}
+
+async def run_expire(deps: WorkerDeps, job: jobs.ClaimedJob) -> None:
+    """A proposal nobody decided on within its window expires and the incident escalates."""
+    async with transaction(deps.sessions) as s:
+        await jobs.fence(s, job)
+        now = deps.clock.now()
+        await expire_action(s, uuid.UUID(job.payload["action_id"]), now)
+        await jobs.complete(s, job, now)
+
+
+HANDLERS: dict[str, Handler] = {"investigate": run_investigation, "expire_action": run_expire}
 
 
 def build_deps(settings: Settings, clock: Clock | None = None) -> WorkerDeps:

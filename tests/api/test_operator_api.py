@@ -1,0 +1,280 @@
+"""Operator routes end to end: alert -> worker -> proposal -> API decision."""
+
+from __future__ import annotations
+
+from collections.abc import AsyncIterator
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+import httpx
+import pytest
+from sqlalchemy import select
+
+from rr_api.auth import mint_dev_token
+from rr_api.main import create_app
+from rr_db.engine import transaction
+from rr_db.models import Action, AuditEvent, Decision, Incident, Investigation, Job, Operator
+from rr_domain.ports import FakeClock
+from rr_worker.investigation import WorkerDeps
+from rr_worker.main import HANDLERS
+from rr_worker.runner import run_one
+from tests.flows import post_fixture_alert
+
+pytestmark = pytest.mark.integration
+
+
+@pytest.fixture
+async def api(deps: WorkerDeps, clock: FakeClock) -> AsyncIterator[httpx.AsyncClient]:
+    app = create_app(deps.settings, clock=clock)
+    app.state.sessions = deps.sessions
+    async with transaction(deps.sessions) as s:
+        import uuid
+
+        for sub, role in (("op-1", "operator"), ("view-1", "viewer")):
+            s.add(Operator(id=uuid.uuid4(), subject=sub, email=f"{sub}@example.com", role=role))
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+        yield c
+
+
+def auth(deps: WorkerDeps, clock: FakeClock, sub: str = "op-1") -> dict[str, str]:
+    # Real time: the token's exp is checked against the wall clock, not the fake one.
+    now = datetime.now(UTC)
+    tok = mint_dev_token(deps.settings, sub, f"{sub}@example.com", now, timedelta(hours=1))
+    return {"Authorization": f"Bearer {tok}"}
+
+
+async def investigate(deps: WorkerDeps, clock: FakeClock, fixture: str, key: str) -> Incident:
+    await post_fixture_alert(deps, fixture, message_id=key)
+    clock.advance(minutes=5)
+    while await run_one(deps, {"investigate": HANDLERS["investigate"]}):
+        pass
+    async with deps.sessions() as s:
+        return (
+            await s.execute(select(Incident).where(Incident.telemetry_source == fixture))
+        ).scalar_one()
+
+
+async def proposal(deps: WorkerDeps, incident: Incident) -> Action:
+    async with deps.sessions() as s:
+        return (
+            await s.execute(select(Action).where(Action.incident_id == incident.id))
+        ).scalar_one()
+
+
+def body(a: Action, decision: str = "approve", **kw: Any) -> dict[str, Any]:
+    return {
+        "decision": decision,
+        "proposal_hash": a.proposal_hash,
+        "expected_version": a.version,
+        "reason": "looks right",
+        **kw,
+    }
+
+
+async def test_auth_and_roles(api: httpx.AsyncClient, deps: WorkerDeps, clock: FakeClock) -> None:
+    assert (await api.get("/v1/incidents")).status_code == 401
+    bad = {"Authorization": "Bearer not-a-jwt"}
+    assert (await api.get("/v1/incidents", headers=bad)).status_code == 401
+    stranger = auth(deps, clock, "nobody")
+    assert (await api.get("/v1/incidents", headers=stranger)).status_code == 403
+    viewer = auth(deps, clock, "view-1")
+    assert (await api.get("/v1/incidents", headers=viewer)).status_code == 200
+    inc = await investigate(deps, clock, "revision_regression_01", "a")
+    a = await proposal(deps, inc)
+    r = await api.post(f"/v1/actions/{a.id}/decision", json=body(a), headers=viewer)
+    assert r.status_code == 403
+
+
+async def test_approve_is_atomic_and_idempotent(
+    api: httpx.AsyncClient,
+    deps: WorkerDeps,
+    clock: FakeClock,
+) -> None:
+    inc = await investigate(deps, clock, "revision_regression_01", "a")
+    a = await proposal(deps, inc)
+    h = auth(deps, clock)
+    r = await api.post(f"/v1/actions/{a.id}/decision", json=body(a), headers=h)
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert out["action_state"] == "APPROVED" and out["actor"] == "operator:op-1@example.com"
+    again = await api.post(f"/v1/actions/{a.id}/decision", json=body(a), headers=h)
+    assert again.status_code == 200 and again.json()["decided_at"] == out["decided_at"]
+    flip = await api.post(f"/v1/actions/{a.id}/decision", json=body(a, "reject"), headers=h)
+    assert flip.status_code == 409
+    async with deps.sessions() as s:
+        assert len((await s.execute(select(Decision))).scalars().all()) == 1
+        job = (await s.execute(select(Job).where(Job.type == "execute"))).scalar_one()
+        events = (await s.execute(select(AuditEvent.event_type))).scalars().all()
+    assert job.payload["action_id"] == str(a.id)
+    assert "action_approved" in events
+
+
+@pytest.mark.parametrize(
+    "change",
+    [{"proposal_hash": "0" * 64}, {"expected_version": 99}],
+)
+async def test_mismatch_is_409(
+    api: httpx.AsyncClient,
+    deps: WorkerDeps,
+    clock: FakeClock,
+    change: dict[str, Any],
+) -> None:
+    a = await proposal(deps, await investigate(deps, clock, "revision_regression_01", "a"))
+    r = await api.post(
+        f"/v1/actions/{a.id}/decision", json=body(a, **change), headers=auth(deps, clock)
+    )
+    assert r.status_code == 409
+    async with deps.sessions() as s:
+        assert (await s.get(Action, a.id)).state == "PROPOSED"  # type: ignore[union-attr]
+
+
+async def test_expired_is_409_and_marks_expired(
+    api: httpx.AsyncClient,
+    deps: WorkerDeps,
+    clock: FakeClock,
+) -> None:
+    inc = await investigate(deps, clock, "revision_regression_01", "a")
+    a = await proposal(deps, inc)
+    clock.advance(minutes=11)
+    r = await api.post(f"/v1/actions/{a.id}/decision", json=body(a), headers=auth(deps, clock))
+    assert r.status_code == 409 and "expired" in r.text
+    async with deps.sessions() as s:
+        assert (await s.get(Action, a.id)).state == "EXPIRED"  # type: ignore[union-attr]
+        assert (await s.get(Incident, inc.id)).state == "ESCALATED"  # type: ignore[union-attr]
+
+
+async def test_expiry_job_expires_an_undecided_proposal(deps: WorkerDeps, clock: FakeClock) -> None:
+    inc = await investigate(deps, clock, "revision_regression_01", "a")
+    clock.advance(minutes=10)
+    assert await run_one(deps, HANDLERS)
+    async with deps.sessions() as s:
+        action = (await s.execute(select(Action))).scalar_one()
+        incident = await s.get(Incident, inc.id)
+    assert action.state == "EXPIRED"
+    assert (
+        incident is not None and incident.escalation_reason == "proposal expired without a decision"
+    )
+
+
+async def test_reject_escalates_with_the_reason(
+    api: httpx.AsyncClient,
+    deps: WorkerDeps,
+    clock: FakeClock,
+) -> None:
+    inc = await investigate(deps, clock, "revision_regression_01", "a")
+    a = await proposal(deps, inc)
+    r = await api.post(
+        f"/v1/actions/{a.id}/decision",
+        json=body(a, "reject", reason="fix forward instead"),
+        headers=auth(deps, clock),
+    )
+    assert r.status_code == 200 and r.json()["action_state"] == "REJECTED"
+    async with deps.sessions() as s:
+        incident = await s.get(Incident, inc.id)
+    assert incident is not None and incident.state == "ESCALATED"
+    assert (
+        incident.escalation_reason == "rejected by operator:op-1@example.com: fix forward instead"
+    )
+
+
+async def test_second_rollback_for_the_service_waits_for_the_first(
+    api: httpx.AsyncClient,
+    deps: WorkerDeps,
+    clock: FakeClock,
+) -> None:
+    a1 = await proposal(deps, await investigate(deps, clock, "revision_regression_01", "a"))
+    a2 = await proposal(deps, await investigate(deps, clock, "revision_regression_02", "b"))
+    h = auth(deps, clock)
+    assert (
+        await api.post(f"/v1/actions/{a1.id}/decision", json=body(a1), headers=h)
+    ).status_code == 200
+    r = await api.post(f"/v1/actions/{a2.id}/decision", json=body(a2), headers=h)
+    assert r.status_code == 409 and "in flight" in r.text
+    async with deps.sessions() as s:
+        assert (await s.get(Action, a2.id)).state == "PROPOSED"  # type: ignore[union-attr]
+
+
+async def test_reads_detail_timeline_evidence_report_and_pages(
+    api: httpx.AsyncClient,
+    deps: WorkerDeps,
+    clock: FakeClock,
+) -> None:
+    inc_a = await investigate(deps, clock, "revision_regression_01", "a")
+    await investigate(deps, clock, "shared_dependency_01", "b")
+    h = auth(deps, clock, "view-1")
+
+    page1 = (await api.get("/v1/incidents", params={"limit": 1}, headers=h)).json()
+    page2 = (
+        await api.get(
+            "/v1/incidents", params={"limit": 1, "cursor": page1["next_cursor"]}, headers=h
+        )
+    ).json()
+    assert len(page1["items"]) == 1 and len(page2["items"]) == 1
+    assert page1["items"][0]["id"] != page2["items"][0]["id"] and page2["next_cursor"] is None
+    filtered = (
+        await api.get("/v1/incidents", params={"state": "AWAITING_APPROVAL"}, headers=h)
+    ).json()
+    assert [i["id"] for i in filtered["items"]] == [str(inc_a.id)]
+    assert (await api.get("/v1/incidents", params={"cursor": "!!"}, headers=h)).status_code == 422
+
+    d = (await api.get(f"/v1/incidents/{inc_a.id}", headers=h)).json()
+    assert d["incident"]["state"] == "AWAITING_APPROVAL"
+    assert d["investigation"]["policy"] == {"outcome": "eligible", "reasons": []}
+    assert d["action"]["change"] == "checkout-00041-kel: 50% -> 100%, checkout-00042-vop: 50% -> 0%"
+
+    events = [
+        e["event_type"]
+        for e in (await api.get(f"/v1/incidents/{inc_a.id}/timeline", headers=h)).json()
+    ]
+    assert events[0] == "incident_opened"
+    assert events.index("policy_evaluated") < events.index("action_proposed")
+
+    inv_id = d["investigation"]["id"]
+    rows = (await api.get(f"/v1/investigations/{inv_id}/evidence", headers=h)).json()
+    ids = {r["id"] for r in rows}
+    cited = {
+        e
+        for hyp in d["investigation"]["report"]["hypotheses"]
+        for e in hyp["supporting_evidence_ids"] + hyp["contradicting_evidence_ids"]
+    }
+    assert cited <= ids
+
+    md = (await api.get(f"/v1/incidents/{inc_a.id}/report", headers=h)).text
+    assert "Suspect revision: `checkout-00042-vop`" in md and "## Policy" in md
+
+    import uuid
+
+    missing = uuid.uuid4()
+    assert (await api.get(f"/v1/incidents/{missing}", headers=h)).status_code == 404
+    assert (await api.get(f"/v1/investigations/{missing}/evidence", headers=h)).status_code == 404
+
+
+async def test_rerun_needs_a_key_is_idempotent_and_runs(
+    api: httpx.AsyncClient,
+    deps: WorkerDeps,
+    clock: FakeClock,
+) -> None:
+    inc_b = await investigate(deps, clock, "shared_dependency_01", "b")  # ESCALATED
+    inc_a = await investigate(deps, clock, "revision_regression_01", "a")  # AWAITING_APPROVAL
+    h = auth(deps, clock)
+    url = f"/v1/incidents/{inc_b.id}/investigations"
+    assert (await api.post(url, headers=h)).status_code == 422
+    viewer = {**auth(deps, clock, "view-1"), "Idempotency-Key": "k1"}
+    assert (await api.post(url, headers=viewer)).status_code == 403
+    r1 = await api.post(url, headers={**h, "Idempotency-Key": "k1"})
+    r2 = await api.post(url, headers={**h, "Idempotency-Key": "k1"})
+    assert r1.status_code == r2.status_code == 202
+    assert r1.json() == r2.json() and r1.json()["attempt"] == 2
+    busy = await api.post(url, headers={**h, "Idempotency-Key": "k2"})
+    assert busy.status_code == 409 and "running" in busy.text
+    wrong_state = await api.post(
+        f"/v1/incidents/{inc_a.id}/investigations", headers={**h, "Idempotency-Key": "k3"}
+    )
+    assert wrong_state.status_code == 409
+
+    clock.advance(minutes=1)
+    assert await run_one(deps, HANDLERS)
+    async with deps.sessions() as s:
+        inv = await s.get(Investigation, r1.json()["investigation_id"])
+    assert inv is not None and inv.status == "completed" and inv.started_at is not None

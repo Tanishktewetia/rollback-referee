@@ -19,6 +19,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Identity,
     Index,
     Integer,
     MetaData,
@@ -323,7 +324,10 @@ class AuditEvent(Base):
     """Insert-only: a trigger rejects UPDATE and DELETE, and the app role has no grant."""
 
     __tablename__ = "audit_events"
-    __table_args__ = (Index("ix_audit_incident_at", "incident_id", "at"),)
+    __table_args__ = (
+        Index("ix_audit_incident_at", "incident_id", "at"),
+        Index("ix_audit_incident_seq", "incident_id", "seq"),
+    )
 
     id: Mapped[uuid.UUID] = _pk()
     incident_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("incidents.id"))
@@ -332,3 +336,5 @@ class AuditEvent(Base):
     correlation_id: Mapped[str | None] = mapped_column(String(128))
     details: Mapped[dict[str, Any]] = mapped_column(default=dict)
     at: Mapped[datetime]
+    # Insertion order. Events in one transaction share ``at``; this orders the timeline.
+    seq: Mapped[int] = mapped_column(BigInteger, Identity(always=True), unique=True)

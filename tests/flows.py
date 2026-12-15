@@ -1,3 +1,5 @@
+"""Shared flow helpers: a worker wired to the test database, and fixture alerts."""
+
 from __future__ import annotations
 
 import copy
@@ -5,7 +7,6 @@ import json
 from datetime import timedelta
 from pathlib import Path
 
-import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from rr_api.intake import process_push
@@ -18,8 +19,7 @@ from rr_worker.main import build_deps
 from tests.factories import PROJECT, REGION, push, settings_for
 
 
-@pytest.fixture
-async def deps(
+async def make_deps(
     database_url: str, sessions: async_sessionmaker[AsyncSession], clock: FakeClock
 ) -> WorkerDeps:
     async with transaction(sessions) as s:
