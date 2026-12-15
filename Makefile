@@ -32,5 +32,6 @@ migrate:
 replay:             ## make replay FIXTURE=revision_regression_01 [ARGS=--duplicate]
 	uv run python -m rr_eval.replay $(FIXTURE) $(ARGS)
 
-eval:               ## make eval MODEL=replay
-	@echo "TODO(week 4): uv run python -m rr_eval.runner"
+MODEL ?= replay
+eval:               ## make eval [MODEL=replay] [ARGS="--report eval/results/<date>.md"]
+	MODEL=$(MODEL) uv run python -m rr_eval.runner $(ARGS)

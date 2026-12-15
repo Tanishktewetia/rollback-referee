@@ -9,6 +9,10 @@ dependencies = [
     "rr-worker",
     "pyyaml>=6.0.5",
     "httpx>=0.29.0",
+    "rr-api",
+    "rr-db",
+    "rr-executor",
+    "rr-common",
 ]
 
 [build-system]
@@ -17,3 +21,9 @@ build-backend = "uv_build"
 
 [tool.uv.build-backend]
 module-name = "rr_eval"
+
+[tool.uv.sources]
+rr-api = { workspace = true }
+rr-db = { workspace = true }
+rr-executor = { workspace = true }
+rr-common = { workspace = true }

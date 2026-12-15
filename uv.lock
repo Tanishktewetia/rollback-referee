@@ -1318,7 +1318,11 @@ source = { editable = "eval" }
 dependencies = [
     { name = "httpx" },
     { name = "pyyaml" },
+    { name = "rr-api" },
+    { name = "rr-common" },
+    { name = "rr-db" },
     { name = "rr-domain" },
+    { name = "rr-executor" },
     { name = "rr-telemetry" },
     { name = "rr-worker" },
 ]
@@ -1327,7 +1331,11 @@ dependencies = [
 requires-dist = [
     { name = "httpx", specifier = ">=0.29.0" },
     { name = "pyyaml", specifier = ">=6.0.5" },
+    { name = "rr-api", editable = "apps/api" },
+    { name = "rr-common", editable = "packages/common" },
+    { name = "rr-db", editable = "packages/db" },
     { name = "rr-domain", editable = "packages/domain" },
+    { name = "rr-executor", editable = "apps/executor" },
     { name = "rr-telemetry", editable = "packages/telemetry" },
     { name = "rr-worker", editable = "apps/worker" },
 ]

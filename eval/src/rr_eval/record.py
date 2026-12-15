@@ -13,11 +13,11 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from rr_common.settings import Settings, get_settings
-from rr_eval.harness import EVAL_T0, INVESTIGATE_AFTER_MIN, SERVICE
+from rr_eval.harness import EVAL_T0, SERVICE, script_for
 from rr_telemetry.fixtures import FixtureTelemetry, list_bundles, load_bundle
 from rr_worker.agent.adapters import Pricing, build_model
 from rr_worker.agent.agent import run_agent
@@ -36,7 +36,9 @@ async def record_one(name: str, overwrite: bool) -> str:
         settings,
         Pricing(settings.gemini_price_input_per_m, settings.gemini_price_output_per_m),
     )
-    now = EVAL_T0 + timedelta(minutes=INVESTIGATE_AFTER_MIN)
+    # The same minute the eval investigates at, so replayed citations line up.
+    investigate_at = script_for(bundle.expected).investigate_at if bundle.expected else 5
+    now = EVAL_T0 + timedelta(minutes=investigate_at)
     collected = await collect(
         FixtureTelemetry(bundle, EVAL_T0),
         FileRunbooks(settings.runbooks_dir),
@@ -52,6 +54,8 @@ async def record_one(name: str, overwrite: bool) -> str:
     record = {
         "model_id": outcome.model_id,
         "prompt_version": settings.prompt_version,
+        "recorded_at": datetime.now(UTC).date().isoformat(),
+        "investigated_at_min": investigate_at,
         "text": outcome.raw_outputs[0] if outcome.raw_outputs else None,
         "repair_text": outcome.raw_outputs[1] if len(outcome.raw_outputs) > 1 else None,
         "hard_reasons": hard_reasons(collected.features),

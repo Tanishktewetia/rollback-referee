@@ -2,12 +2,11 @@
 
 from __future__ import annotations
 
-import base64
-import json
 from datetime import datetime
 from typing import Any
 
 from rr_common.settings import Settings
+from rr_eval.world import pubsub_push
 
 PROJECT = "rr-staging"
 REGION = "us-central1"
@@ -57,10 +56,4 @@ def alert_body(
     }
 
 
-def push(body: dict[str, Any] | str, message_id: str) -> dict[str, Any]:
-    raw = body if isinstance(body, str) else json.dumps(body)
-    data = base64.b64encode(raw.encode()).decode()
-    return {
-        "message": {"data": data, "messageId": message_id},
-        "subscription": "projects/p/subscriptions/alerts",
-    }
+push = pubsub_push  # one envelope builder, shared with the eval harness

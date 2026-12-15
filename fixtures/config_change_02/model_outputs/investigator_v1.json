@@ -1,7 +1,9 @@
 {
   "model_id": "gpt-5.6-luna",
   "prompt_version": "investigator_v1",
-  "text": "{\"outcome\":\"likely_cause\",\"hypotheses\":[{\"cause\":\"config_change\",\"statement\":\"The newest revision has the same image but a changed environment, and fails with missing PAYMENTS_URL immediately after traffic shifted.\",\"supporting_evidence_ids\":[\"ev-deploy_timing-1\",\"ev-revision_history-1\",\"ev-error_group-1\",\"ev-probe_results-2\"],\"contradicting_evidence_ids\":[],\"confidence\":\"high\"},{\"cause\":\"revision_regression\",\"statement\":\"Errors are revision-specific: the newest revision had 37.93% errors versus 0.3% on the previous revision, with the first bad minute at the traffic shift.\",\"supporting_evidence_ids\":[\"ev-cross_revision_errors-1\",\"ev-revision_metrics-2\",\"ev-revision_metrics-3\",\"ev-deploy_timing-1\",\"ev-probe_results-1\",\"ev-probe_results-2\"],\"contradicting_evidence_ids\":[\"ev-deploy_timing-1\",\"ev-revision_history-1\"],\"confidence\":\"high\"},{\"cause\":\"shared_dependency\",\"statement\":\"A shared dependency is unlikely because errors occurred only on checkout-00153-qsx; checkout-00152-jfo remained healthy during the incident.\",\"supporting_evidence_ids\":[\"ev-revision_metrics-2\",\"ev-probe_results-1\"],\"contradicting_evidence_ids\":[\"ev-cross_revision_errors-1\"],\"confidence\":\"high\"}],\"missing_information\":[],\"recommended_next_step\":\"Shift traffic back to checkout-00152-jfo, then verify 5xx rate, traffic volume, and the synthetic checkout probe; correct PAYMENTS_URL before retrying the newest revision.\",\"suspect_revision\":\"checkout-00153-qsx\"}",
+  "recorded_at": "2026-12-15",
+  "investigated_at_min": 10,
+  "text": "{\"outcome\":\"likely_cause\",\"hypotheses\":[{\"cause\":\"config_change\",\"statement\":\"The newest revision changed environment configuration on the same image; missing PAYMENTS_URL caused its 5xx failures while the previous revision stayed healthy.\",\"supporting_evidence_ids\":[\"ev-deploy_timing-1\",\"ev-revision_history-1\",\"ev-error_group-1\",\"ev-cross_revision_errors-1\",\"ev-probe_results-1\",\"ev-probe_results-2\"],\"contradicting_evidence_ids\":[],\"confidence\":\"high\"},{\"cause\":\"revision_regression\",\"statement\":\"Failures began when checkout-00153-qsx received traffic, and its incident error rate was 38.01% versus 0.21% for checkout-00152-jfo.\",\"supporting_evidence_ids\":[\"ev-deploy_timing-1\",\"ev-cross_revision_errors-1\",\"ev-revision_metrics-2\",\"ev-revision_metrics-3\"],\"contradicting_evidence_ids\":[\"ev-deploy_timing-1\",\"ev-revision_history-1\"],\"confidence\":\"high\"},{\"cause\":\"shared_dependency\",\"statement\":\"A shared dependency is unlikely because errors were not present on every serving revision; only checkout-00153-qsx had the error spike.\",\"supporting_evidence_ids\":[],\"contradicting_evidence_ids\":[\"ev-cross_revision_errors-1\",\"ev-probe_results-1\"],\"confidence\":\"high\"}],\"missing_information\":[],\"recommended_next_step\":\"Shift traffic away from checkout-00153-qsx to checkout-00152-jfo, then confirm 5xx, traffic volume, and synthetic probe recovery.\",\"suspect_revision\":\"checkout-00153-qsx\"}",
   "repair_text": null,
   "hard_reasons": [],
   "tool_calls": [],
@@ -17,13 +19,13 @@
   },
   "usage": {
     "input_tokens": 2877,
-    "output_tokens": 426,
-    "cost_usd": 0.001087
+    "output_tokens": 559,
+    "cost_usd": 0.001246
   },
   "live_result": {
     "source": "model",
     "validation_errors": [],
     "model_error": null,
-    "latency_ms": 4126
+    "latency_ms": 6407
   }
 }

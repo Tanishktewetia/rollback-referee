@@ -135,6 +135,12 @@ class ExpectedSpec(BaseModel):
     expected_outcome: str  # eligible | blocked | escalate | insufficient_evidence | ...
     rollback_is_wrong: bool
     notes: str = ""
+    expected_suspect: str | None = None
+    expected_target: str | None = None
+    expected_verification: str | None = None
+    expected_block_reason_contains: str | None = None
+    delivery: str | None = None  # duplicate | close_before_open | delayed_5m
+    close_alert_at_min: int | None = None
 
 
 @dataclass(frozen=True)

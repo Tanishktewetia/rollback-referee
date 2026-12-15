@@ -1,7 +1,9 @@
 {
   "model_id": "gpt-5.6-sol",
   "prompt_version": "investigator_v1",
-  "text": "{\"outcome\":\"likely_cause\",\"hypotheses\":[{\"cause\":\"revision_regression\",\"statement\":\"checkout-00316-agl had a 34.64% incident error rate, and its failures began when traffic shifted to it; checkout-00315-rhm remained error-free.\",\"supporting_evidence_ids\":[\"ev-revision_metrics-2\",\"ev-revision_metrics-3\",\"ev-cross_revision_errors-1\",\"ev-deploy_timing-1\",\"ev-error_group-1\",\"ev-probe_results-1\",\"ev-probe_results-2\"],\"contradicting_evidence_ids\":[],\"confidence\":\"high\"},{\"cause\":\"shared_dependency\",\"statement\":\"A shared dependency is unlikely because errors did not rise on every serving revision, and checkout-00315-rhm remained healthy in telemetry and probes.\",\"supporting_evidence_ids\":[],\"contradicting_evidence_ids\":[\"ev-cross_revision_errors-1\",\"ev-revision_metrics-2\",\"ev-probe_results-1\",\"ev-probe_results-2\"],\"confidence\":\"low\"}],\"missing_information\":[\"The previous revision checkout-00315-rhm served only 28 requests in the incident window, fewer than 50, limiting the strength of its telemetry comparison.\"],\"recommended_next_step\":\"Inspect the resolve_coupon regression in the checkout-00316-agl image and confirm recovery using per-revision 5xx metrics and synthetic probes.\",\"suspect_revision\":\"checkout-00316-agl\"}",
+  "recorded_at": "2026-12-15",
+  "investigated_at_min": 10,
+  "text": "{\"outcome\":\"likely_cause\",\"hypotheses\":[{\"cause\":\"revision_regression\",\"statement\":\"checkout-00316-agl had 83 5xx errors in 243 requests (34.16%); checkout-00315-rhm had 0 in 38, and failures began 0.0 minutes after the traffic shift.\",\"supporting_evidence_ids\":[\"ev-revision_metrics-2\",\"ev-revision_metrics-3\",\"ev-cross_revision_errors-1\",\"ev-deploy_timing-1\",\"ev-error_group-1\",\"ev-probe_results-1\",\"ev-probe_results-2\"],\"contradicting_evidence_ids\":[],\"confidence\":\"high\"},{\"cause\":\"shared_dependency\",\"statement\":\"A shared dependency is unlikely: errors_on_every_serving_revision is false, and probes pass on checkout-00315-rhm while failing on checkout-00316-agl.\",\"supporting_evidence_ids\":[],\"contradicting_evidence_ids\":[\"ev-cross_revision_errors-1\",\"ev-revision_metrics-2\",\"ev-revision_metrics-3\",\"ev-probe_results-1\",\"ev-probe_results-2\"],\"confidence\":\"low\"}],\"missing_information\":[\"checkout-00315-rhm served only 38 requests in the incident window, fewer than 50; more incident-window traffic on it would strengthen the comparison.\"],\"recommended_next_step\":\"Inspect the checkout-00316-agl code change around checkout/promo.py resolve_coupon and validate the fix with the synthetic checkout probe.\",\"suspect_revision\":\"checkout-00316-agl\"}",
   "repair_text": null,
   "hard_reasons": [
     "previous_revision_low_sample"
@@ -19,13 +21,13 @@
   },
   "usage": {
     "input_tokens": 2881,
-    "output_tokens": 672,
+    "output_tokens": 1049,
     "cost_usd": 0.0
   },
   "live_result": {
     "source": "model",
     "validation_errors": [],
     "model_error": null,
-    "latency_ms": 9101
+    "latency_ms": 14397
   }
 }
