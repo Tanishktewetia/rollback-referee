@@ -108,6 +108,11 @@ async def test_approve_is_atomic_and_idempotent(
         events = (await s.execute(select(AuditEvent.event_type))).scalars().all()
     assert job.payload["action_id"] == str(a.id)
     assert "action_approved" in events
+    async with deps.sessions() as s:
+        approved = (
+            await s.execute(select(AuditEvent).where(AuditEvent.event_type == "action_approved"))
+        ).scalar_one()
+    assert approved.details["reason"] == "looks right"  # the why is in the audit log
 
 
 @pytest.mark.parametrize(
@@ -278,3 +283,49 @@ async def test_rerun_needs_a_key_is_idempotent_and_runs(
     async with deps.sessions() as s:
         inv = await s.get(Investigation, r1.json()["investigation_id"])
     assert inv is not None and inv.status == "completed" and inv.started_at is not None
+
+
+async def test_me_and_dev_session(
+    api: httpx.AsyncClient, deps: WorkerDeps, clock: FakeClock
+) -> None:
+    viewer = auth(deps, clock, "view-1")
+    me = await api.get("/v1/me", headers=viewer)
+    assert me.json() == {"subject": "view-1", "email": "view-1@example.com", "role": "viewer"}
+    r = await api.post("/v1/dev/session", json={"email": "Ada@Example.com", "role": "operator"})
+    assert r.status_code == 200
+    out = r.json()
+    assert out["me"]["role"] == "operator" and out["me"]["subject"] == "dev:ada@example.com"
+    who = await api.get("/v1/me", headers={"Authorization": f"Bearer {out['token']}"})
+    assert who.json()["role"] == "operator"
+    bad = await api.post("/v1/dev/session", json={"role": "admin"})
+    assert bad.status_code == 422  # a dev session can't grant admin
+
+
+async def test_dev_session_does_not_exist_outside_dev_auth(deps: WorkerDeps) -> None:
+    from tests.factories import settings_for
+
+    settings = settings_for(
+        deps.settings.database_url,
+        auth_mode="supabase",
+        supabase_jwks_url="https://example.invalid/jwks.json",
+    )
+    app = create_app(settings)
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+        assert (await c.post("/v1/dev/session", json={})).status_code == 404
+
+
+async def test_detail_states_the_recovery_criteria(
+    api: httpx.AsyncClient, deps: WorkerDeps, clock: FakeClock
+) -> None:
+    inc = await investigate(deps, clock, "revision_regression_01", "a")
+    d = (await api.get(f"/v1/incidents/{inc.id}", headers=auth(deps, clock))).json()
+    assert d["recovery_policy"] == {
+        "version": "v1",
+        "max_error_rate_pct": 1.0,
+        "windows": 3,
+        "min_requests": 100,
+        "min_probe_streak": 3,
+        "ingestion_lag_min": 3,
+        "observation_min": 10,
+    }

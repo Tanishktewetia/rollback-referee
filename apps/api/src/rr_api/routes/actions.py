@@ -133,7 +133,7 @@ async def decide(
                 )
                 s.add(decision)
                 if body.decision == "approve":
-                    updated = await _approve(s, action, principal.actor, now)
+                    updated = await _approve(s, action, principal.actor, now, body.reason)
                 else:
                     updated = await _reject(s, action, principal.actor, body.reason, now)
                 result = _out(decision, updated)
@@ -148,7 +148,9 @@ async def decide(
     raise _conflict("proposal expired" if expired else "proposal is no longer pending")
 
 
-async def _approve(s: AsyncSession, action: Action, actor: str, now: datetime) -> Action:
+async def _approve(
+    s: AsyncSession, action: Action, actor: str, now: datetime, reason: str
+) -> Action:
     updated = await transition_action(
         s,
         action.id,
@@ -171,7 +173,11 @@ async def _approve(s: AsyncSession, action: Action, actor: str, now: datetime) -
         actor=actor,
         event_type="action_approved",
         now=now,
-        details={"action_id": str(action.id), "proposal_hash": action.proposal_hash},
+        details={
+            "action_id": str(action.id),
+            "proposal_hash": action.proposal_hash,
+            "reason": reason,
+        },
     )
     return updated
 

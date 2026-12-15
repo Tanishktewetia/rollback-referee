@@ -38,6 +38,7 @@ from rr_db.models import (
 )
 from rr_db.repositories import audit
 from rr_domain.proposal import describe_change
+from rr_domain.recovery import RECOVERY_POLICIES
 from rr_domain.states import IncidentState
 
 router = APIRouter(prefix="/v1", tags=["incidents"])
@@ -204,6 +205,21 @@ async def incident_detail(s: AsyncSession, incident_id: uuid.UUID) -> dict[str, 
         "attempts": [{"id": str(i.id), "attempt": i.attempt, "status": i.status} for i in invs],
         "action": _action(action, decision) if action else None,
         "verification": [_run(r) for r in runs],
+        "recovery_policy": _recovery_criteria(),
+    }
+
+
+def _recovery_criteria() -> dict[str, Any]:
+    """What 'recovered' means, so the approval panel can say it before anyone approves."""
+    cfg = RECOVERY_POLICIES["v1"]
+    return {
+        "version": cfg.version,
+        "max_error_rate_pct": cfg.max_error_rate * 100,
+        "windows": cfg.windows,
+        "min_requests": cfg.min_requests,
+        "min_probe_streak": cfg.min_probe_streak,
+        "ingestion_lag_min": int(cfg.ingestion_lag.total_seconds() // 60),
+        "observation_min": int(cfg.observation.total_seconds() // 60),
     }
 
 

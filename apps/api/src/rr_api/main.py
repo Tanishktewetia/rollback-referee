@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from rr_api.routes import actions, incidents, internal
+from rr_api.routes import actions, incidents, internal, session
 from rr_common.logging import configure_logging
 from rr_common.settings import Settings, get_settings
 from rr_db.engine import make_engine, make_sessionmaker
@@ -39,6 +39,9 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None) -> 
     app.include_router(internal.router)
     app.include_router(incidents.router)
     app.include_router(actions.router)
+    app.include_router(session.router)
+    if settings.auth_mode == "dev" and settings.app_env in ("local", "test"):
+        app.include_router(session.dev_router)
 
     @app.get("/health", tags=["meta"])
     async def health() -> dict[str, str]:
