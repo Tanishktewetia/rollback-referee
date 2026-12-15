@@ -23,11 +23,21 @@ class Settings(BaseSettings):
     db_pool_size: int = 5
 
     model: Literal["replay", "gemini"] = "replay"
-    gemini_model_id: str = "gemini-3.5-flash"
+    gemini_model_id: str = "gemini-3.8-flash"
     gemini_api_key: SecretStr | None = None
     google_genai_use_vertexai: bool = False
     google_cloud_project: str | None = None
     google_cloud_location: str = "us-central1"
+    # USD per 1M tokens for the pinned model (thinking tokens bill as output). Published
+    # gemini-3.8-flash rate: $0.75 / $3.75 until 2026-12-31, $1.50 / $7.50 from
+    # 2027-01-01. Update these with the pin; every investigation stores its cost.
+    gemini_price_input_per_m: float = 0.75
+    gemini_price_output_per_m: float = 3.75
+    gemini_thinking_level: Literal["minimal", "low", "medium", "high"] = "low"
+    # The plan's budget was 60 s; measured Gemini API latency under load swings from 3 s
+    # to 95 s per call, so each call is capped and retried inside a total budget.
+    model_timeout_s: float = 120.0
+    model_call_timeout_s: float = 40.0
     prompt_version: str = "investigator_v1"
     prompts_dir: str = "prompts"
     runbooks_dir: str = "runbooks"
