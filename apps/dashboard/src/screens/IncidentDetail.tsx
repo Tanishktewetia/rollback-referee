@@ -97,7 +97,7 @@ export function IncidentDetailScreen({ tab }: { tab: 'overview' | 'timeline' }) 
             </nav>
             <div className="ml-auto flex gap-2 pb-2">
               <ReportButton id={id} />
-              {i.state === 'ESCALATED' && <RerunButton id={id} />}
+              {i.state === 'ESCALATED' && <RerunButton id={id} attempt={d.attempts.length} />}
             </div>
           </div>
         </header>
@@ -187,12 +187,14 @@ function ReportButton({ id }: { id: string }) {
   )
 }
 
-function RerunButton({ id }: { id: string }) {
+function RerunButton({ id, attempt }: { id: string; attempt: number }) {
   const { canDecide } = useAuth()
   const client = useQueryClient()
+  // One key per attempt the operator is looking at: every click until a new attempt
+  // shows up sends the same key, so a double click can't start two investigations.
+  const key = useMemo(() => crypto.randomUUID(), [id, attempt]) // eslint-disable-line react-hooks/exhaustive-deps
   const rerun = useMutation({
-    // One key per click: a double click or a network retry can't start two attempts.
-    mutationFn: () => api.rerun(id, crypto.randomUUID()),
+    mutationFn: () => api.rerun(id, key),
     onSettled: () => void client.invalidateQueries({ queryKey: ['incident', id] }),
   })
   if (!canDecide) return null

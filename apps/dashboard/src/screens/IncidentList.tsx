@@ -77,7 +77,7 @@ export function IncidentListScreen() {
               <th scope="col" className="px-4 py-2.5 font-medium">Symptom</th>
               <th scope="col" className="hidden px-4 py-2.5 font-medium md:table-cell">Opened</th>
               <th scope="col" className="hidden px-4 py-2.5 font-medium lg:table-cell">
-                Last observation
+                Last change
               </th>
               <th scope="col" className="w-8 px-2"><span className="sr-only">Open</span></th>
             </tr>

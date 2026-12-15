@@ -1,7 +1,8 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { Diagnosis } from '../components/Diagnosis'
+import { ErrorBoundary } from '../components/ErrorBoundary'
 import { EvidenceProvider } from '../components/evidence'
 import { Timeline } from '../components/Timeline'
 import { countdown, ago, utc } from '../lib/format'
@@ -83,5 +84,33 @@ describe('format', () => {
     expect(ago('2026-12-15T21:55:00Z', now)).toBe('5m ago')
     expect(ago('2026-12-15T20:30:00Z', now)).toBe('1h 30m ago')
     expect(utc('2026-12-15T21:05:09Z', true)).toBe('21:05:09')
+  })
+})
+
+describe('robustness', () => {
+  it('renders a report with no hypotheses instead of crashing', () => {
+    const d = detail()
+    d.investigation!.report!.hypotheses = []
+    renderWithProviders(
+      <EvidenceProvider rows={evidence}>
+        <Diagnosis inv={d.investigation} gaps={[]} />
+      </EvidenceProvider>,
+    )
+    expect(screen.getByText('The report has no hypotheses.')).toBeInTheDocument()
+    expect(screen.getByText(/Recommended next step/)).toBeInTheDocument()
+  })
+
+  it('contains a crashing screen behind the error boundary', () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    function Boom(): never {
+      throw new Error('bad payload')
+    }
+    renderWithProviders(
+      <ErrorBoundary>
+        <Boom />
+      </ErrorBoundary>,
+    )
+    expect(screen.getByRole('alert')).toHaveTextContent('bad payload')
+    spy.mockRestore()
   })
 })

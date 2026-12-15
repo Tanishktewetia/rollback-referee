@@ -37,8 +37,8 @@ export function Diagnosis({ inv, gaps }: { inv: Investigation | null; gaps: Evid
       </Card>
     )
   }
-  const hyps = report.hypotheses
-  const h = hyps[Math.min(selected, hyps.length - 1)]
+  const hyps = report.hypotheses ?? []
+  const h = hyps.length ? hyps[Math.min(selected, hyps.length - 1)] : null
   const [tone, label] = outcomeText[report.outcome] ?? ['neutral', report.outcome]
 
   return (
@@ -85,6 +85,8 @@ export function Diagnosis({ inv, gaps }: { inv: Investigation | null; gaps: Evid
           </div>
         )}
 
+        {!h && <p className="text-sm text-muted">The report has no hypotheses.</p>}
+        {h && (
         <div id="hyp-panel" role={hyps.length > 1 ? 'tabpanel' : undefined} aria-labelledby={hyps.length > 1 ? `hyp-tab-${selected}` : undefined}>
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <h3 className="font-medium">{humanize(h.cause)}</h3>
@@ -111,6 +113,7 @@ export function Diagnosis({ inv, gaps }: { inv: Investigation | null; gaps: Evid
           </div>
           </div>
         </div>
+        )}
 
         <div className="rounded-md border border-line bg-canvas px-3 py-2 text-sm">
           <span className="text-faint">Recommended next step: </span>

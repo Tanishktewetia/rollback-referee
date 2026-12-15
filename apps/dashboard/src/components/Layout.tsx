@@ -1,6 +1,7 @@
 import { useIsFetching } from '@tanstack/react-query'
 import { LogOut, RotateCcw } from 'lucide-react'
-import { Link, NavLink, Outlet } from 'react-router'
+import { Link, NavLink, Outlet, useLocation } from 'react-router'
+import { ErrorBoundary } from './ErrorBoundary'
 import { useAuth } from '../lib/session'
 import { Badge, Button } from './ui'
 import { cx } from '../lib/cx'
@@ -8,6 +9,7 @@ import { cx } from '../lib/cx'
 export function Layout() {
   const { me, signOut } = useAuth()
   const fetching = useIsFetching() > 0
+  const { pathname } = useLocation()
   return (
     <div className="min-h-screen">
       <a
@@ -58,7 +60,10 @@ export function Layout() {
         </div>
       </header>
       <main id="main" className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
-        <Outlet />
+        {/* keyed by path, so navigating away from a broken screen clears the error */}
+        <ErrorBoundary key={pathname}>
+          <Outlet />
+        </ErrorBoundary>
       </main>
     </div>
   )
