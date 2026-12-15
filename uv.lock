@@ -1343,6 +1343,7 @@ dependencies = [
     { name = "rr-common" },
     { name = "rr-db" },
     { name = "rr-domain" },
+    { name = "rr-telemetry" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 
@@ -1354,6 +1355,7 @@ requires-dist = [
     { name = "rr-common", editable = "packages/common" },
     { name = "rr-db", editable = "packages/db" },
     { name = "rr-domain", editable = "packages/domain" },
+    { name = "rr-telemetry", editable = "packages/telemetry" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.57.0" },
 ]
 
