@@ -1,0 +1,21 @@
+[project]
+name = "rr-executor"
+version = "0.1.0"
+description = "Executor: the only identity that changes Cloud Run traffic"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "rr-common",
+    "rr-domain",
+    "rr-db",
+    "google-cloud-run>=0.16.3",
+    "fastapi>=0.168.1",
+    "uvicorn[standard]>=0.57.0",
+    "google-auth[requests]>=2.63.6",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.0,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "rr_executor"

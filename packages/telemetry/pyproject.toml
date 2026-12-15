@@ -1,0 +1,20 @@
+[project]
+name = "rr-telemetry"
+version = "0.1.0"
+description = "Read-only telemetry adapters: Cloud Monitoring, Logging, Run Admin, probes, fixtures"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "rr-domain",
+    "google-cloud-monitoring>=2.32.0",
+    "google-cloud-logging>=3.17.3",
+    "google-cloud-run>=0.16.3",
+    "httpx>=0.29.0",
+    "pyyaml>=6.0.5",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.0,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "rr_telemetry"

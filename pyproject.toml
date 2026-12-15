@@ -1,0 +1,104 @@
+[project]
+name = "rollback-referee"
+version = "0.1.0"
+description = "Cloud Run incident agent evaluated on when it refuses to roll back"
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+# The root is a virtual project: `uv sync` installs every workspace member.
+dependencies = [
+    "rr-common",
+    "rr-domain",
+    "rr-db",
+    "rr-telemetry",
+    "rr-api",
+    "rr-worker",
+    "rr-executor",
+    "rr-eval",
+    "checkout-svc",
+    "payments-stub",
+]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.17.7",
+    "mypy>=2.4.1",
+    "pytest>=9.2.0",
+    "pytest-asyncio>=1.5.0",
+    "pytest-cov>=7.1.0",
+    "testcontainers[postgres]>=4.15.0",
+    "respx>=0.22.0",
+    "time-machine>=2.16.0",
+    "types-PyYAML>=6.0.12",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = [
+    "packages/common",
+    "packages/domain",
+    "packages/db",
+    "packages/telemetry",
+    "apps/api",
+    "apps/worker",
+    "apps/executor",
+    "eval",
+    "services/checkout",
+    "services/payments-stub",
+]
+
+[tool.uv.sources]
+rr-common = { workspace = true }
+rr-domain = { workspace = true }
+rr-db = { workspace = true }
+rr-telemetry = { workspace = true }
+rr-api = { workspace = true }
+rr-worker = { workspace = true }
+rr-executor = { workspace = true }
+rr-eval = { workspace = true }
+checkout-svc = { workspace = true }
+payments-stub = { workspace = true }
+
+# ---------- tooling ----------
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["apps/dashboard"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "ASYNC", "RUF", "S", "DTZ"]
+ignore = ["S101"]  # assert is fine in tests
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+mypy_path = [
+    "packages/common/src", "packages/domain/src", "packages/db/src", "packages/telemetry/src",
+    "apps/api/src", "apps/worker/src", "apps/executor/src", "eval/src",
+    "services/checkout/src", "services/payments-stub/src",
+]
+explicit_package_bases = true
+
+[[tool.mypy.overrides]]
+module = ["google.adk.*", "frontmatter.*", "testcontainers.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--import-mode=importlib -ra"
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = [
+    "integration: needs Docker (Testcontainers Postgres)",
+    "live: calls real Google Cloud / Vertex; never run in CI",
+]
+
+[tool.coverage.run]
+branch = true
+source = ["rr_domain", "rr_db", "rr_api", "rr_worker", "rr_executor", "rr_telemetry", "rr_eval"]

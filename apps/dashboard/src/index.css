@@ -1,0 +1,6 @@
+@import "tailwindcss";
+
+/* Dark theme only. */
+:root {
+  color-scheme: dark;
+}

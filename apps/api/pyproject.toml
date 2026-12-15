@@ -1,0 +1,22 @@
+[project]
+name = "rr-api"
+version = "0.1.0"
+description = "API service: alert intake, operator routes, internal sweep"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "rr-common",
+    "rr-domain",
+    "rr-db",
+    "fastapi>=0.168.1",
+    "uvicorn[standard]>=0.57.0",
+    "google-auth[requests]>=2.63.6",
+    "google-cloud-tasks>=2.26.0",
+    "pyjwt[crypto]>=2.15.1",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.0,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "rr_api"

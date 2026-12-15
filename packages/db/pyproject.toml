@@ -1,0 +1,19 @@
+[project]
+name = "rr-db"
+version = "0.1.0"
+description = "Postgres persistence: SQLAlchemy models, repositories, SKIP LOCKED job queue"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "rr-domain",
+    "rr-common",
+    "sqlalchemy[asyncio]>=2.1.10",
+    "asyncpg>=0.32.0",
+    "alembic>=1.20.1",
+]
+
+[build-system]
+requires = ["uv_build>=0.13.0,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "rr_db"
