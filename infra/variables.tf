@@ -51,6 +51,12 @@ variable "supabase_jwks_url" {
   }
 }
 
+variable "db_connection_budget" {
+  type        = number
+  description = "Most connections the referee may hold at once: the database limit minus headroom for migrations and admin"
+  default     = 50
+}
+
 variable "dashboard_origin" {
   type        = string
   description = "An extra origin allowed by CORS, e.g. a custom domain. The rr-dashboard URL is always allowed."

@@ -222,3 +222,29 @@ run "deployer_cannot_impersonate_every_account" {
     error_message = "the deployer acts as exactly the runtime identities it deploys"
   }
 }
+
+run "database_connections_fit_the_budget" {
+  command = plan
+
+  assert {
+    condition     = local.db_worst_case <= var.db_connection_budget
+    error_message = "at max scale the referee could exceed the database's connection budget"
+  }
+  assert {
+    condition = alltrue([for k, s in google_cloud_run_v2_service.app : alltrue([
+      for name in ["DB_POOL_SIZE", "DB_MAX_OVERFLOW"] :
+      contains([for e in s.template[0].containers[0].env : e.name], name)
+    ])])
+    error_message = "every referee service gets its pool size from Terraform"
+  }
+}
+
+run "a_budget_too_small_is_refused_at_plan_time" {
+  command = plan
+
+  variables {
+    db_connection_budget = 20
+  }
+
+  expect_failures = [google_cloud_run_v2_service.app]
+}

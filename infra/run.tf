@@ -8,6 +8,8 @@ locals {
       args        = ["uvicorn", "--factory", "rr_api.main:app", "--host", "0.0.0.0", "--port", "8080"]
       ingress     = "INGRESS_TRAFFIC_ALL"
       concurrency = 40
+      db_pool     = 4
+      db_overflow = 4
       env = {
         CORS_ORIGINS  = jsonencode(compact([local.url["rr-dashboard"], var.dashboard_origin]))
         OIDC_AUDIENCE = local.url["rr-api"]
@@ -19,6 +21,8 @@ locals {
       args        = ["uvicorn", "--factory", "rr_worker.main:app", "--host", "0.0.0.0", "--port", "8080"]
       ingress     = "INGRESS_TRAFFIC_INTERNAL_ONLY" # Cloud Tasks only
       concurrency = 4
+      db_pool     = 2
+      db_overflow = 2
       env = {
         MODEL                 = var.model
         AZURE_OPENAI_BASE_URL = var.azure_openai_base_url
@@ -34,10 +38,15 @@ locals {
       args        = ["uvicorn", "--factory", "rr_executor.main:app", "--host", "0.0.0.0", "--port", "8080"]
       ingress     = "INGRESS_TRAFFIC_INTERNAL_ONLY"
       concurrency = 4
+      db_pool     = 2
+      db_overflow = 2
       env         = { OIDC_AUDIENCE = local.url["rr-executor"] }
       secrets     = { DATABASE_URL = "rr-database-url" }
     }
   }
+  max_instances = 3
+  # Every instance of every service at its full pool plus overflow.
+  db_worst_case = sum([for a in local.apps : local.max_instances * (a.db_pool + a.db_overflow)])
   image = {
     "rr-api"      = "${local.registry}/api:${var.image_tag}"
     "rr-worker"   = "${local.registry}/worker:${var.image_tag}"
@@ -58,7 +67,7 @@ resource "google_cloud_run_v2_service" "app" {
     timeout                          = "300s"
     scaling {
       min_instance_count = 0
-      max_instance_count = 3
+      max_instance_count = local.max_instances
     }
     containers {
       image = local.image[each.key]
@@ -73,7 +82,11 @@ resource "google_cloud_run_v2_service" "app" {
         cpu_idle = true
       }
       dynamic "env" {
-        for_each = merge(local.common_env, each.value.env, { SERVICE_NAME = each.key })
+        for_each = merge(local.common_env, each.value.env, {
+          SERVICE_NAME    = each.key
+          DB_POOL_SIZE    = tostring(each.value.db_pool)
+          DB_MAX_OVERFLOW = tostring(each.value.db_overflow)
+        })
         content {
           name  = env.key
           value = env.value
@@ -104,6 +117,13 @@ resource "google_cloud_run_v2_service" "app" {
     google_secret_manager_secret_iam_member.db_url,
     google_secret_manager_secret_iam_member.model_key,
   ]
+
+  lifecycle {
+    precondition {
+      condition     = local.db_worst_case <= var.db_connection_budget
+      error_message = "At max scale the referee could open more database connections than db_connection_budget allows: lower db_pool/db_overflow or max_instances."
+    }
+  }
 }
 
 # --- the operator dashboard: nginx serving the built app and proxying /v1 to the API,

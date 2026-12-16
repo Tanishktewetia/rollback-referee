@@ -107,8 +107,10 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None) -> 
             settings.database_url,
             settings.db_pool_size,
             pool_timeout=8.0 if limit_reads else 30.0,
-            # Reserve the two lookup connections within the old ceiling.
-            max_overflow=8 if settings.dashboard_snapshot_cache else 10,
+            # The lab cache's two lookup connections come out of the same ceiling.
+            max_overflow=max(settings.db_max_overflow - 2, 0)
+            if settings.dashboard_snapshot_cache
+            else settings.db_max_overflow,
         )
         app.state.engine = engine
         app.state.sessions = make_sessionmaker(engine)

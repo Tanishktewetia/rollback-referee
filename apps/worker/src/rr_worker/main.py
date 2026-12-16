@@ -49,7 +49,9 @@ HANDLERS: dict[str, Handler] = {
 
 
 def build_deps(settings: Settings, clock: Clock | None = None) -> WorkerDeps:
-    engine = make_engine(settings.database_url, settings.db_pool_size)
+    engine = make_engine(
+        settings.database_url, settings.db_pool_size, max_overflow=settings.db_max_overflow
+    )
 
     def telemetry(incident: Incident, applied_at: datetime | None = None) -> TelemetryPort:
         return telemetry_for(

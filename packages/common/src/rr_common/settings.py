@@ -21,7 +21,10 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
 
     database_url: str = "postgresql+asyncpg://referee:referee@localhost:5432/referee"
+    # Per process. Worst case per service is instances x (pool + overflow); Terraform
+    # checks the sum against the database's connection budget.
     db_pool_size: int = 5
+    db_max_overflow: int = 10
 
     model: Literal["replay", "azure_openai", "gemini"] = "replay"
     # Azure AI Foundry OpenAI deployment, called through the OpenAI SDK's v1 endpoint

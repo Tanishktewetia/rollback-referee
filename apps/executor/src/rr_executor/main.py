@@ -28,7 +28,9 @@ HANDLERS: dict[str, Handler] = {"execute": run_execute, "reconcile": run_reconci
 
 def build_deps(settings: Settings, clock: Clock | None = None) -> ExecutorDeps:
     clock = clock or SystemClock()
-    engine = make_engine(settings.database_url, settings.db_pool_size)
+    engine = make_engine(
+        settings.database_url, settings.db_pool_size, max_overflow=settings.db_max_overflow
+    )
     return ExecutorDeps(
         settings=settings,
         sessions=make_sessionmaker(engine),

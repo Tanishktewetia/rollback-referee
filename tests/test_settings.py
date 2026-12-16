@@ -52,3 +52,24 @@ def test_the_simulation_lab_runs_locally() -> None:
 def test_hosted_services_require_real_adapters(env: str, override: dict[str, str]) -> None:
     with pytest.raises(ValidationError, match="gcp"):
         _settings(app_env=env, **override)
+
+
+def test_every_service_sizes_its_pool_from_settings() -> None:
+    """Terraform sets DB_POOL_SIZE and DB_MAX_OVERFLOW per service to fit the database's
+    connection budget, so every process must actually use them."""
+    from rr_executor.main import build_deps as executor_deps
+    from rr_worker.main import build_deps as worker_deps
+
+    s = Settings(_env_file=None, app_env="test", db_pool_size=2, db_max_overflow=1)
+    for deps in (worker_deps(s), executor_deps(s)):
+        pool = deps.sessions.kw["bind"].pool
+        assert (pool.size(), pool._max_overflow) == (2, 1)  # type: ignore[attr-defined]
+
+
+async def test_api_sizes_its_pool_from_settings() -> None:
+    from rr_api.main import create_app
+
+    app = create_app(Settings(_env_file=None, app_env="test", db_pool_size=2, db_max_overflow=1))
+    async with app.router.lifespan_context(app):
+        pool = app.state.engine.pool
+        assert (pool.size(), pool._max_overflow) == (2, 1)
