@@ -130,3 +130,20 @@ def test_hosted_job_lease_outlasts_the_slowest_investigation(
 
 def test_local_lease_stays_short_for_fast_recovery() -> None:
     assert Settings(_env_file=None).job_lease_s == 120
+
+
+@pytest.mark.parametrize("app_env", ["local", "test"])
+def test_local_defaults_are_refused_on_cloud_run(
+    monkeypatch: pytest.MonkeyPatch, app_env: str
+) -> None:
+    """EC-API-019: a hosted deploy that loses APP_ENV falls back to the local defaults:
+    a dev sign-in anyone can mint, a public dev secret and unauthenticated internal
+    routes. Cloud Run always sets K_SERVICE, so that combination is refused."""
+    monkeypatch.setenv("K_SERVICE", "rr-api")
+    with pytest.raises(ValueError, match="Cloud Run"):
+        Settings(_env_file=None, app_env=app_env)
+
+
+def test_hosted_settings_still_start_on_cloud_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("K_SERVICE", "rr-api")
+    assert _settings().app_env == "staging"

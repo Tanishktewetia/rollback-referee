@@ -5,6 +5,7 @@ Local development and production differ only in these values; see ``.env.example
 
 from __future__ import annotations
 
+import os
 from functools import lru_cache
 from typing import Literal
 
@@ -97,6 +98,12 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _production_guards(self) -> Settings:
+        # Cloud Run always sets K_SERVICE. Local/test there means APP_ENV was lost, and the
+        # local defaults are a dev sign-in anyone can use and open internal routes.
+        if os.environ.get("K_SERVICE") and self.app_env in ("local", "test"):
+            raise ValueError(
+                f"APP_ENV={self.app_env} on Cloud Run: set APP_ENV=staging or production"
+            )
         if self.app_env in ("staging", "production"):
             if self.auth_mode == "dev":
                 raise ValueError("AUTH_MODE=dev is not allowed outside local/test")
