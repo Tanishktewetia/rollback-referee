@@ -14,7 +14,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import datetime
 
-from fastapi import FastAPI, HTTPException, status
+from fastapi import FastAPI
 
 from rr_common.internal_auth import InternalCaller
 from rr_common.logging import configure_logging
@@ -100,10 +100,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def health() -> dict[str, str]:
         return {"status": "ok"}
 
-    @app.post("/internal/jobs/{job_id}/run", status_code=status.HTTP_204_NO_CONTENT)
-    async def run_job(job_id: uuid.UUID, _: InternalCaller) -> None:
-        if not await run_one(app.state.deps, HANDLERS, job_id=job_id):
-            raise HTTPException(status.HTTP_409_CONFLICT, "job is leased, done or not due")
+    @app.post("/internal/jobs/{job_id}/run")
+    async def run_job(job_id: uuid.UUID, _: InternalCaller) -> dict[str, bool]:
+        # A job that is leased, done or not due is acknowledged, not failed: the sweep may
+        # queue a second task for a running job, and Cloud Tasks retries any non-2xx.
+        return {"ran": await run_one(app.state.deps, HANDLERS, job_id=job_id)}
 
     return app
 
