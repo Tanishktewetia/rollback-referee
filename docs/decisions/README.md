@@ -13,3 +13,5 @@ One short file per non-obvious choice, written in my own words:
 | [0009](0009-recovery-needs-three-signals.md) | An incident resolves only when traffic, errors and a probe agree |
 | [0010](0010-eval-runs-the-whole-system.md) | The eval runs the whole system, with the baseline behind the same model port |
 | [0011](0011-prompt-v2-abstains-on-gaps.md) | Prompt v2 abstains whenever telemetry is missing |
+| [0012](0012-policy-fails-closed-on-ambiguous-input.md) | The policy fails closed on ambiguous input |
+| [0013](0013-interrupted-writes-become-unknown.md) | An interrupted or ambiguous traffic write becomes UNKNOWN |
