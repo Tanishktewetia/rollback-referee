@@ -609,7 +609,7 @@ async def test_lab_read_limit_respects_reusable_pool(
 async def test_snapshot_cache_rechecks_role_and_invalidates_across_replicas(
     deps: WorkerDeps, clock: FakeClock, api: httpx.AsyncClient
 ) -> None:
-    from sqlalchemy import delete, event
+    from sqlalchemy import delete, event, text
 
     settings = deps.settings.model_copy(update={"dashboard_snapshot_cache": True})
     app = create_app(settings, clock=clock)
@@ -623,6 +623,18 @@ async def test_snapshot_cache_rechecks_role_and_invalidates_across_replicas(
     def record(conn: Any, cursor: Any, statement: str, *args: Any) -> None:
         statements.append(statement)
 
+    async def served_from_cache(path: str, expected: bytes) -> None:
+        # A hit costs one statement: the role check that also reads the snapshot. Any
+        # transaction elsewhere in the cluster (autovacuum's ANALYZE writes pg_statistic)
+        # moves the snapshot and turns a hit into a correct miss, so retry such a miss.
+        for _ in range(3):
+            statements.clear()
+            assert (await cached.get(path, headers=h)).content == expected
+            if len(statements) == 1:
+                assert "operators" in statements[0]
+                return
+        pytest.fail(f"{path} was never served from the cache: {statements}")
+
     async with (
         app.router.lifespan_context(app),
         httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as cached,
@@ -633,9 +645,16 @@ async def test_snapshot_cache_rechecks_role_and_invalidates_across_replicas(
             first = await cached.get(path, headers=h)
             assert first.status_code == 200
             assert first.content == (await api.get(path, headers=h)).content
-            statements.clear()
-            assert (await cached.get(path, headers=h)).content == first.content
-            assert len(statements) == 1 and "operators" in statements[0]
+            await served_from_cache(path, first.content)
+
+        # A newer snapshot is never answered from an older one, even with no write here.
+        detail = (await cached.get(url, headers=h)).content
+        async with transaction(deps.sessions) as s:
+            await s.execute(text("ANALYZE operators"))
+        statements.clear()
+        assert (await cached.get(url, headers=h)).content == detail
+        assert len(statements) > 1
+        await served_from_cache(url, detail)
 
         # A write through another app must invalidate the whole representation.
         assert (await cached.get(paths[0] + "?state=ESCALATED", headers=h)).json()["items"] == []
