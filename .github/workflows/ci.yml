@@ -13,7 +13,8 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Runs on main queue instead: cancelling one could stop a deploy mid terraform apply.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   python:
@@ -133,7 +134,7 @@ jobs:
           docker compose exec -T api python -m rr_api.cli seed
           uv run --frozen python -m rr_eval.replay revision_regression_01
           uv run --frozen python -m rr_eval.replay shared_dependency_01
-          for i in $(seq 1 60); do
+          for _ in $(seq 1 60); do
             n=$(docker compose exec -T postgres psql -U referee -tAc \
               "SELECT count(*) FROM incidents WHERE state IN ('AWAITING_APPROVAL','ESCALATED')")
             [ "$n" -ge 2 ] && exit 0
@@ -177,3 +178,12 @@ jobs:
         run: terraform test
       - name: Misconfiguration scan
         run: docker run --rm -v "$PWD":/w:ro aquasec/trivy:0.77.0 config --exit-code 1 --severity MEDIUM,HIGH,CRITICAL /w
+
+  deploy:
+    # Only a push to main of this repository, and only after every job above passed.
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'Tanishktewetia/rollback-referee'
+    needs: [python, images, dashboard, e2e, terraform]
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/deploy.yml

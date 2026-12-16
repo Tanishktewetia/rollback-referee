@@ -64,9 +64,9 @@ printf %s "$AZURE_OPENAI_API_KEY" | gcloud secrets versions add rr-azure-openai-
 Then set the GitHub repository variables `GCP_PROJECT_ID`, `GCP_WIF_PROVIDER` and
 `GCP_DEPLOYER_SA` from `terraform output`, plus `SUPABASE_URL`, `SUPABASE_ANON_KEY` and
 `SUPABASE_JWKS_URL` from the Supabase project (the URL and anon key are public values that
-get compiled into the dashboard bundle). From then on `.github/workflows/deploy.yml`
-builds the images, runs the migrations as a Cloud Run job and applies Terraform after
-every green CI run on `main`. Set `ONCALL_EMAIL` too, or the dead-letter alert has no one to tell.
+get compiled into the dashboard bundle). From then on CI calls `.github/workflows/deploy.yml`
+after every green run for a push to `main` (never for a pull request, forks included): it
+builds the images, runs the migrations as a Cloud Run job and applies Terraform. Set `ONCALL_EMAIL` too, or the dead-letter alert has no one to tell.
 
 ## Replaying dead-lettered alerts
 

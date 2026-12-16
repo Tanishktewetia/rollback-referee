@@ -1,39 +1,42 @@
-# After CI passes on main: build and push images, terraform apply, staging updated.
+# Build and push images, migrate, terraform apply: staging updated. Called by ci.yml only
+# for a push to main of this repository, after every CI job passed. It is not triggered by
+# workflow_run: that runs in this repository's context for a fork's pull request too, with
+# a ref that passes the main-only Workload Identity check (EC-OPS-036).
 # Dormant until the repository variables below exist (set them from `terraform output`
 # after the one-time bootstrap in infra/README.md). Auth is Workload Identity
 # Federation: there is no JSON key in GitHub or anywhere else.
 name: deploy-staging
 
 on:
-  workflow_run:
-    workflows: [ci]
-    types: [completed]
-    branches: [main]
+  workflow_call:
 
 permissions:
   contents: read
   id-token: write
 
-concurrency:
-  group: deploy-staging
-  cancel-in-progress: false
-
 jobs:
   deploy:
-    if: >-
-      github.event.workflow_run.conclusion == 'success' &&
-      vars.GCP_PROJECT_ID != '' && vars.GCP_WIF_PROVIDER != ''
+    if: vars.GCP_PROJECT_ID != '' && vars.GCP_WIF_PROVIDER != ''
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: staging
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
     env:
       PROJECT: ${{ vars.GCP_PROJECT_ID }}
       REGION: ${{ vars.GCP_REGION || 'us-central1' }}
-      TAG: ${{ github.event.workflow_run.head_sha }}
+      TAG: ${{ github.sha }}
+      SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+      SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+      TF_VAR_azure_openai_base_url: ${{ vars.AZURE_OPENAI_BASE_URL }}
+      TF_VAR_supabase_jwks_url: ${{ vars.SUPABASE_JWKS_URL }}
+      TF_VAR_dashboard_origin: ${{ vars.DASHBOARD_ORIGIN }}
+      TF_VAR_oncall_email: ${{ vars.ONCALL_EMAIL }}
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
       - uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
@@ -51,8 +54,8 @@ jobs:
           done
           # The Supabase URL and anon key are public values compiled into the bundle.
           docker build -t "$REG/dashboard:$TAG" \
-            --build-arg VITE_SUPABASE_URL="${{ vars.SUPABASE_URL }}" \
-            --build-arg VITE_SUPABASE_ANON_KEY="${{ vars.SUPABASE_ANON_KEY }}" \
+            --build-arg VITE_SUPABASE_URL="$SUPABASE_URL" \
+            --build-arg VITE_SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" \
             apps/dashboard
           docker push "$REG/dashboard:$TAG"
       - name: Migrate the database (expand-only migrations run before the new code)
@@ -71,8 +74,4 @@ jobs:
         run: |
           terraform init -input=false -backend-config="bucket=$PROJECT-tfstate"
           terraform apply -input=false -auto-approve \
-            -var="project_id=$PROJECT" -var="region=$REGION" -var="image_tag=$TAG" \
-            -var="azure_openai_base_url=${{ vars.AZURE_OPENAI_BASE_URL }}" \
-            -var="supabase_jwks_url=${{ vars.SUPABASE_JWKS_URL }}" \
-            -var="dashboard_origin=${{ vars.DASHBOARD_ORIGIN }}" \
-            -var="oncall_email=${{ vars.ONCALL_EMAIL }}"
+            -var="project_id=$PROJECT" -var="region=$REGION" -var="image_tag=$TAG"

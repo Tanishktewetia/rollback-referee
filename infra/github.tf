@@ -1,5 +1,5 @@
 # GitHub Actions deploys with Workload Identity Federation: no JSON key exists anywhere.
-# Only workflows from var.github_repository on main can impersonate the deployer.
+# Only deploy.yml, run for a push to main of var.github_repository, can impersonate the deployer.
 
 resource "google_iam_workload_identity_pool" "github" {
   workload_identity_pool_id = "github"
@@ -16,7 +16,15 @@ resource "google_iam_workload_identity_pool_provider" "github" {
     "attribute.repository" = "assertion.repository"
     "attribute.ref"        = "assertion.ref"
   }
-  attribute_condition = "assertion.repository == \"${var.github_repository}\" && assertion.ref == \"refs/heads/main\""
+  # Main of this repository, a push event, and the deploy workflow itself (as called by
+  # ci.yml, the token's job_workflow_ref names deploy.yml). ref alone is not enough: a
+  # workflow_run job for a fork's pull request also carries ref main (EC-OPS-036).
+  attribute_condition = join(" && ", [
+    "assertion.repository == \"${var.github_repository}\"",
+    "assertion.ref == \"refs/heads/main\"",
+    "assertion.event_name == \"push\"",
+    "assertion.job_workflow_ref == \"${var.github_repository}/.github/workflows/deploy.yml@refs/heads/main\"",
+  ])
   oidc {
     issuer_uri = "https://token.actions.githubusercontent.com"
   }

@@ -204,6 +204,11 @@ run "deploys_only_from_main_of_this_repo" {
     condition     = strcontains(google_iam_workload_identity_pool_provider.github.attribute_condition, "refs/heads/main") && strcontains(google_iam_workload_identity_pool_provider.github.attribute_condition, var.github_repository)
     error_message = "Workload Identity Federation must be limited to main of this repository"
   }
+  assert {
+    # EC-OPS-036: a workflow_run job for a fork's pull request also carries ref main.
+    condition     = strcontains(google_iam_workload_identity_pool_provider.github.attribute_condition, "assertion.event_name == \"push\"") && strcontains(google_iam_workload_identity_pool_provider.github.attribute_condition, "/.github/workflows/deploy.yml@refs/heads/main")
+    error_message = "only the deploy workflow, run for a push to main, may impersonate the deployer"
+  }
 }
 
 run "budget_alert_exists_when_billing_is_set" {
