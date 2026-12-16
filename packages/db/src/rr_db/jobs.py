@@ -193,6 +193,34 @@ async def fail(session: AsyncSession, job: ClaimedJob, now: datetime, error: str
     return final
 
 
+@dataclass(frozen=True)
+class ExhaustedJob:
+    id: uuid.UUID
+    type: str
+    aggregate_id: uuid.UUID
+    attempts: int
+
+
+async def fail_exhausted_leases(session: AsyncSession, now: datetime) -> list[ExhaustedJob]:
+    """Fail jobs whose lease ran out on their last allowed attempt.
+
+    A handler that outlives its lease every time, or a worker killed on every attempt,
+    never reaches ``fail``; without this the sweep would hand the job back forever.
+    """
+    rows = await session.execute(
+        update(Job)
+        .where(Job.status == "running", Job.lease_until < now, Job.attempts >= Job.max_attempts)
+        .values(
+            status="failed",
+            lease_until=None,
+            last_error="lease expired on the final attempt",
+            updated_at=now,
+        )
+        .returning(Job.id, Job.type, Job.aggregate_id, Job.attempts)
+    )
+    return [ExhaustedJob(r.id, r.type, r.aggregate_id, r.attempts) for r in rows]
+
+
 async def reclaim_expired(session: AsyncSession, now: datetime) -> list[uuid.UUID]:
     """Return jobs whose lease ran out to the queue. The next claim bumps the token."""
     rows = await session.execute(

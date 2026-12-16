@@ -1,6 +1,7 @@
 """The sweep, run every minute by Cloud Scheduler: the safety net under every job.
 
-1. Return jobs whose lease expired to the queue (a worker died mid-job).
+1. Return jobs whose lease expired to the queue (a worker died mid-job); one whose lease
+   ran out on its last allowed attempt fails instead, and its incident is escalated.
 2. Expire proposals past their 10 minutes (in case the expiry job was lost).
 3. Queue reconciliation for UNKNOWN actions older than 2 minutes.
 4. With Cloud Tasks, dispatch every due job.
@@ -19,6 +20,7 @@ from rr_db import jobs
 from rr_db.actions import expire_action
 from rr_db.engine import transaction
 from rr_db.models import Action, Job
+from rr_db.runner import escalate_failed_job
 from rr_domain.states import ActionState
 
 UNKNOWN_AFTER = timedelta(minutes=2)
@@ -26,6 +28,7 @@ UNKNOWN_AFTER = timedelta(minutes=2)
 
 @dataclass
 class SweepResult:
+    failed: int = 0
     reclaimed: int = 0
     expired: int = 0
     reconciles_queued: int = 0
@@ -46,6 +49,11 @@ async def sweep(
         # across sweep minutes as well as within the same deduplication window.
         if not await s.scalar(text("SELECT pg_try_advisory_xact_lock(hashtext('rr.sweep'))")):
             return out
+        for job in await jobs.fail_exhausted_leases(s, now):
+            await escalate_failed_job(
+                s, job.type, job.aggregate_id, job.attempts, "lease expired", now, actor="sweep"
+            )
+            out.failed += 1
         out.reclaimed = len(await jobs.reclaim_expired(s, now))
         overdue = (
             (

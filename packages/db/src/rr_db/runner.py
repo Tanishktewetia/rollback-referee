@@ -81,13 +81,26 @@ async def _record_failure(deps: RunnerDeps, job: jobs.ClaimedJob, exc: Exception
 async def _escalate_after_failure(
     s: AsyncSession, job: jobs.ClaimedJob, now: datetime, exc: Exception
 ) -> None:
-    incident = await s.get(Incident, job.aggregate_id)
+    await escalate_failed_job(s, job.type, job.aggregate_id, job.attempts, type(exc).__name__, now)
+
+
+async def escalate_failed_job(
+    s: AsyncSession,
+    job_type: str,
+    incident_id: uuid.UUID,
+    attempts: int,
+    cause: str,
+    now: datetime,
+    actor: str = "worker",
+) -> None:
+    """Hand the incident to a human once one of its jobs has failed for good."""
+    incident = await s.get(Incident, incident_id)
     if incident is None or incident.state in (
         IncidentState.RESOLVED.value,
         IncidentState.ESCALATED.value,
     ):
         return
-    reason = f"{job.type} job failed after {job.attempts} attempts: {type(exc).__name__}"
+    reason = f"{job_type} job failed after {attempts} attempts: {cause}"
     try:
         await transition_incident(
             s,
@@ -102,7 +115,7 @@ async def _escalate_after_failure(
     await audit(
         s,
         incident_id=incident.id,
-        actor="worker",
+        actor=actor,
         event_type="incident_escalated",
         now=now,
         details={"reason": reason},

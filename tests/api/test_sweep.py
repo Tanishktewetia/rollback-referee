@@ -176,3 +176,31 @@ async def test_local_api_recovers_expired_lease_only_in_poll_mode(
             async with deps.sessions() as s:
                 job = await s.get(Job, claimed.id)
                 assert job and job.status == "running"
+
+
+async def test_a_job_that_never_finishes_its_lease_fails_and_escalates(
+    deps: WorkerDeps, clock: FakeClock
+) -> None:
+    """EC-OPS-009: a handler that outlives its lease every time (or a worker killed on
+    every attempt) was re-queued forever, past max_attempts, with nobody told."""
+    from rr_db.models import AuditEvent, Incident
+    from tests.flows import post_fixture_alert
+
+    await post_fixture_alert(deps, "revision_regression_01")
+    clock.advance(minutes=5)
+    for _ in range(5):
+        async with transaction(deps.sessions) as s:
+            job = await jobs.claim(
+                s, types=["investigate"], owner="slow", now=clock.now(), lease_s=60
+            )
+        assert job is not None
+        clock.advance(minutes=2)
+        await sweep(deps.sessions, clock.now())
+    async with deps.sessions() as s:
+        row = (await s.execute(select(Job).where(Job.type == "investigate"))).scalar_one()
+        incident = (await s.execute(select(Incident))).scalar_one()
+        events = (await s.execute(select(AuditEvent.event_type))).scalars().all()
+    assert row.status == "failed" and "lease" in (row.last_error or "")
+    assert incident.state == "ESCALATED"
+    assert "investigate job failed after 5 attempts" in (incident.escalation_reason or "")
+    assert events.count("incident_escalated") == 1
