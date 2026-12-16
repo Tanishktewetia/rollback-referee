@@ -166,3 +166,90 @@ async def test_approved_but_incident_moved_on_is_not_executed(
     a, inc, _ = await _state(deps, a.id)
     assert a.state == "STALE" and "incident moved to VERIFYING" in (a.error or "")
     assert inc.state == "VERIFYING"  # verification settles it, not the executor
+
+
+@pytest.mark.parametrize("interruption", ["before_write", "after_write", "lost_lease", "retry"])
+async def test_interrupted_execution_reconciles_once(
+    deps: WorkerDeps,
+    executor: ExecutorDeps,
+    clock: FakeClock,
+    monkeypatch: pytest.MonkeyPatch,
+    interruption: str,
+) -> None:
+    from rr_api.sweep import sweep
+    from rr_domain.ports import ServiceRef
+    from rr_domain.schemas import TrafficTarget
+
+    a = await proposal(deps, await investigate(deps, "revision_regression_01"))
+    await approve(deps, a)
+    original = FakeRunAdmin.update_traffic
+    attempts = 0
+
+    async def interrupted(
+        admin: FakeRunAdmin, ref: ServiceRef, traffic: list[TrafficTarget], etag: str
+    ) -> Operation:
+        nonlocal attempts
+        attempts += 1
+        if interruption == "before_write" and attempts == 1:
+            raise RuntimeError("process interrupted before write")
+        if interruption == "retry" and attempts == 1:
+            raise RunAdminTimeout("initial attempt timed out before write")
+        op = await original(admin, ref, traffic, etag)
+        if interruption == "lost_lease":
+            clock.advance(seconds=executor.settings.job_lease_s + 1)
+            assert (await sweep(deps.sessions, clock.now())).reclaimed == 1
+            return op
+        raise RuntimeError("response lost after write")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(FakeRunAdmin, "update_traffic", interrupted)
+        assert await run_one(executor, HANDLERS)
+        if interruption == "retry":
+            clock.advance(seconds=30)
+            assert await run_one(executor, HANDLERS)
+
+    action, incident, _ = await _state(deps, a.id)
+    assert action.state == "EXECUTING" and incident.state == "REMEDIATING"
+    clock.advance(seconds=5)
+    assert await run_one(executor, HANDLERS)
+    action, _, queued = await _state(deps, a.id)
+    assert action.state == "UNKNOWN" and queued[-1] == "reconcile"
+    clock.advance(seconds=30)
+    assert await run_one(executor, HANDLERS)
+    action, incident, queued = await _state(deps, a.id)
+    assert action.state == "APPLIED" and incident.state == "VERIFYING"
+    assert queued.count("verify") == 1
+    assert _fake(executor, action, incident).calls.count("update_traffic") == 1
+
+
+async def test_reconcile_waits_for_inflight_operation(
+    deps: WorkerDeps, executor: ExecutorDeps, clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from rr_domain.ports import ServiceRef
+    from rr_domain.schemas import TrafficTarget
+
+    a = await proposal(deps, await investigate(deps, "revision_regression_01"))
+    await approve(deps, a)
+    original = FakeRunAdmin.update_traffic
+
+    async def pending(
+        admin: FakeRunAdmin, ref: ServiceRef, traffic: list[TrafficTarget], etag: str
+    ) -> Operation:
+        op = await original(admin, ref, traffic, etag)
+        admin.operations[op.name] = Operation(name=op.name, done=False)
+        return admin.operations[op.name]
+
+    monkeypatch.setattr(FakeRunAdmin, "update_traffic", pending)
+    assert await run_one(executor, HANDLERS)
+    clock.advance(seconds=30)
+    assert await run_one(executor, HANDLERS)
+    action, incident, _ = await _state(deps, a.id)
+    assert action.state == "UNKNOWN" and action.provider_operation
+    admin = _fake(executor, action, incident)
+    name = action.provider_operation
+    admin.operations[name] = Operation(name=name, done=True)
+    clock.advance(seconds=30)
+    assert await run_one(executor, HANDLERS)
+    action, incident, _ = await _state(deps, a.id)
+    assert action.state == "APPLIED" and incident.state == "VERIFYING"
+    assert admin.calls.count("update_traffic") == 1

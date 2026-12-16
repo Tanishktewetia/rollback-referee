@@ -29,13 +29,14 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from rr_common.logging import bind_context, get_logger
 from rr_common.settings import Settings
 from rr_db import jobs
 from rr_db.engine import transaction
-from rr_db.models import Action, Incident, Service
+from rr_db.models import Action, AuditEvent, Incident, Service
 from rr_db.repositories import Conflict, audit, service_ref, transition_action, transition_incident
 from rr_domain.ports import (
     Clock,
@@ -112,6 +113,8 @@ async def run_execute(deps: ExecutorDeps, job: jobs.ClaimedJob) -> None:
     async with transaction(deps.sessions) as s:
         await jobs.fence(s, job)
         loaded = await _load(s, action_id)
+        if loaded and await _recover_interruption(s, job, loaded.action, now):
+            return
         if loaded is None or loaded.action.state != ActionState.APPROVED.value:
             await jobs.complete(s, job, now)
             return
@@ -324,6 +327,60 @@ async def _escalate(s: AsyncSession, inc: Incident, reason: str, now: datetime) 
         return
 
 
+async def _recover_interruption(
+    s: AsyncSession, job: jobs.ClaimedJob, action: Action, now: datetime
+) -> bool:
+    """Only the job that entered EXECUTING may recover its interrupted attempt.
+
+    An unrelated sweep job can run while a retry is still talking to the provider.
+    The execution audit event and the state transition commit together.
+    """
+    if action.state != ActionState.EXECUTING.value or job.attempts < 2:
+        return False
+    event = "execution_retried" if action.retried else "execution_started"
+    owner = await s.scalar(
+        select(AuditEvent.correlation_id)
+        .where(
+            AuditEvent.incident_id == action.incident_id,
+            AuditEvent.event_type == event,
+            AuditEvent.details["action_id"].as_string() == str(action.id),
+        )
+        .order_by(AuditEvent.seq.desc())
+        .limit(1)
+    )
+    if owner != str(job.id):
+        return False
+    await _queue_reconciliation(s, job, action, now, "previous execution attempt interrupted")
+    return True
+
+
+async def _queue_reconciliation(
+    s: AsyncSession, job: jobs.ClaimedJob, a: Action, now: datetime, why: str
+) -> None:
+    await transition_action(
+        s, a.id, expected=ActionState.EXECUTING, new=ActionState.UNKNOWN, now=now, error=why
+    )
+    n = 2 if a.retried else 1
+    await jobs.enqueue(
+        s,
+        type="reconcile",
+        aggregate_id=a.incident_id,
+        dedup_key=reconcile_dedup_key(a.id, n),
+        payload={"action_id": str(a.id)},
+        run_at=now + RECONCILE_AFTER,
+        now=now,
+    )
+    await audit(
+        s,
+        incident_id=a.incident_id,
+        actor="executor",
+        event_type="action_unknown",
+        now=now,
+        details={"action_id": str(a.id), "reason": why},
+    )
+    await jobs.complete(s, job, now)
+
+
 async def _unknown(
     deps: ExecutorDeps, job: jobs.ClaimedJob, action_id: uuid.UUID, why: str
 ) -> None:
@@ -332,28 +389,7 @@ async def _unknown(
         await jobs.fence(s, job)
         a = await s.get(Action, action_id, with_for_update=True)
         assert a is not None
-        await transition_action(
-            s, a.id, expected=ActionState(a.state), new=ActionState.UNKNOWN, now=now, error=why
-        )
-        n = 2 if a.retried else 1
-        await jobs.enqueue(
-            s,
-            type="reconcile",
-            aggregate_id=a.incident_id,
-            dedup_key=reconcile_dedup_key(a.id, n),
-            payload={"action_id": str(a.id)},
-            run_at=now + RECONCILE_AFTER,
-            now=now,
-        )
-        await audit(
-            s,
-            incident_id=a.incident_id,
-            actor="executor",
-            event_type="action_unknown",
-            now=now,
-            details={"action_id": str(a.id), "reason": why},
-        )
-        await jobs.complete(s, job, now)
+        await _queue_reconciliation(s, job, a, now, why)
     log.warning("execution_unknown", reason=why)
 
 
@@ -367,6 +403,8 @@ async def run_reconcile(deps: ExecutorDeps, job: jobs.ClaimedJob) -> None:
     async with transaction(deps.sessions) as s:
         await jobs.fence(s, job)
         loaded = await _load(s, action_id)
+        if loaded and await _recover_interruption(s, job, loaded.action, now):
+            return
         if loaded is None or loaded.action.state != ActionState.UNKNOWN.value:
             await jobs.complete(s, job, now)
             return
@@ -390,9 +428,15 @@ async def run_reconcile(deps: ExecutorDeps, job: jobs.ClaimedJob) -> None:
         return
 
     now_split = split(snap.traffic)
-    if op is not None and op.done and op.error:
+    if op is not None and not op.done:
+        # The operation can still change the split. Neither retry nor mark it stale.
+        now = deps.clock.now()
+        async with transaction(deps.sessions) as s:
+            await jobs.reschedule(s, job, now, now + RECONCILE_AFTER)
+        return
+    if op is not None and op.error:
         await _finish(deps, job, action_id, ActionState.FAILED, f"operation failed: {op.error}")
-    elif now_split == split(after) and (op is None or op.done):
+    elif now_split == split(after):
         await _finish(deps, job, action_id, ActionState.APPLIED, None)
     elif now_split == split(before) and snap.etag == etag and not retried:
         async with transaction(deps.sessions) as s:
@@ -410,6 +454,7 @@ async def run_reconcile(deps: ExecutorDeps, job: jobs.ClaimedJob) -> None:
                 incident_id=loaded.incident.id,
                 actor="executor",
                 event_type="execution_retried",
+                correlation_id=str(job.id),
                 now=deps.clock.now(),
                 details={"action_id": str(action_id), "reason": "traffic unchanged, same etag"},
             )
