@@ -1,0 +1,155 @@
+# The simulation lab: the whole referee, replicated the way production runs it, plus a
+# simulated Cloud Run region with real customer traffic. Isolated from the dev stack:
+# its own project name, network, volumes and host ports.
+#
+#   docker compose -f sim/docker-compose.yml up -d --build --wait
+#   uv run python -m rr_sim.director            # scenario matrix  (see sim/README.md)
+#   uv run python -m rr_sim.load                 # load and chaos suite
+name: rr-sim
+
+x-python: &python
+  build:
+    context: ..
+    args: { PACKAGE: rr-api }
+  env_file:
+    - path: ../.env
+      required: false
+  environment: &env
+    APP_ENV: local
+    DATABASE_URL: postgresql+asyncpg://referee:referee@postgres:5432/referee
+    DB_POOL_SIZE: ${SIM_DB_POOL_SIZE:-5}
+    TELEMETRY: sim
+    RUN_ADMIN: sim
+    SIM_URL: http://simcloud:8080
+    JOB_DISPATCH: poll
+    AUTH_MODE: dev
+    INTERNAL_AUTH: none
+    MODEL: ${SIM_MODEL:-azure_openai}
+    PROMPT_VERSION: investigator_v2
+    LOG_LEVEL: WARNING
+  depends_on:
+    migrate:
+      condition: service_completed_successfully
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: referee
+      POSTGRES_PASSWORD: referee
+      POSTGRES_DB: referee
+    command: ["postgres", "-c", "max_connections=200"]
+    ports:
+      - "5544:5432"
+    volumes:
+      - simpg:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U referee"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    <<: *python
+    image: rollback-referee/api
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    <<: *python
+    image: rollback-referee/api
+    command: ["uvicorn", "--factory", "rr_api.main:app", "--host", "0.0.0.0", "--port", "8080", "--no-access-log"]
+    deploy:
+      replicas: 2
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  edge:
+    image: nginx:1.29-alpine
+    volumes:
+      - ./edge/nginx.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - "8100:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  worker:
+    <<: *python
+    image: rollback-referee/worker
+    build:
+      context: ..
+      args: { PACKAGE: rr-worker }
+    command: ["uvicorn", "--factory", "rr_worker.main:app", "--host", "0.0.0.0", "--port", "8080", "--no-access-log"]
+    deploy:
+      replicas: 3
+
+  executor:
+    <<: *python
+    image: rollback-referee/executor
+    build:
+      context: ..
+      args: { PACKAGE: rr-executor }
+    command: ["uvicorn", "--factory", "rr_executor.main:app", "--host", "0.0.0.0", "--port", "8080", "--no-access-log"]
+    deploy:
+      replicas: 2
+
+  simcloud:
+    image: rollback-referee/sim
+    build:
+      context: ..
+      args: { PACKAGE: rr-sim }
+    command: ["uvicorn", "--factory", "rr_sim.cloud.app:app", "--host", "0.0.0.0", "--port", "8080", "--no-access-log"]
+    environment:
+      ALERT_PUSH_URL: http://edge:8080/internal/alerts/pubsub
+      SIM_PROBE_INTERVAL_S: "30"
+      SIM_INGEST_DELAY_S: "90"
+    ports:
+      - "9100:8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8080/health')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  loadgen:
+    image: rollback-referee/sim
+    command: ["python", "-m", "rr_sim.loadgen", "--cloud", "http://simcloud:8080"]
+    depends_on:
+      simcloud:
+        condition: service_healthy
+    restart: unless-stopped
+
+  dashboard:
+    image: rollback-referee/dashboard
+    build:
+      context: ../apps/dashboard
+    environment:
+      API_UPSTREAM: http://edge:8080
+    ports:
+      - "3100:8080"
+    depends_on:
+      edge:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  simpg:

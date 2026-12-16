@@ -1,4 +1,4 @@
-.PHONY: install lint typecheck test check up down seed migrate replay eval e2e
+.PHONY: install lint typecheck test check up down seed migrate replay eval e2e sim-up sim sim-load sim-down
 
 install:            ## Install all Python and dashboard dependencies
 	uv sync --all-packages
@@ -9,7 +9,7 @@ lint:
 	uv run ruff format --check .
 
 typecheck:
-	uv run mypy packages apps/api apps/worker apps/executor eval services
+	uv run mypy packages apps/api apps/worker apps/executor eval services sim
 
 test:
 	uv run pytest
@@ -40,3 +40,18 @@ e2e:                ## browser tests against `make up` with both demo incidents 
 	uv run python -m rr_eval.replay revision_regression_01
 	uv run python -m rr_eval.replay shared_dependency_01
 	npm --prefix apps/dashboard run e2e
+
+SIM = docker compose -f sim/docker-compose.yml
+sim-up:             ## the simulation lab: replicated referee + simulated Cloud Run region
+	$(SIM) up -d --build --wait
+
+sim:                ## make sim [ARGS="--chaos --only bad_canary"]
+	uv run python -m rr_sim.director $(ARGS)
+
+sim-load:           ## load and chaos suite; workers on the replayed model
+	SIM_MODEL=replay $(SIM) up -d --wait worker
+	uv run python -m rr_sim.load $(ARGS)
+	$(SIM) up -d --wait worker
+
+sim-down:
+	$(SIM) down -v

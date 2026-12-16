@@ -18,6 +18,7 @@ COPY apps/executor/pyproject.toml apps/executor/
 COPY eval/pyproject.toml eval/
 COPY services/checkout/pyproject.toml services/checkout/
 COPY services/payments-stub/pyproject.toml services/payments-stub/
+COPY sim/pyproject.toml sim/
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-install-workspace --package "$PACKAGE"
 COPY packages packages
@@ -26,6 +27,7 @@ COPY apps/worker apps/worker
 COPY apps/executor apps/executor
 COPY eval eval
 COPY services services
+COPY sim sim
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-editable --package "$PACKAGE"
 

@@ -2,7 +2,8 @@
 
 ``TELEMETRY=fixture`` replays the bundle named by the alert's ``rr_fixture`` policy label,
 anchored at the incident's start. ``TELEMETRY=gcp`` reads Cloud Monitoring, Logging and
-the Run Admin API. An incident with no usable source gets an adapter whose every read
+the Run Admin API. ``TELEMETRY=sim`` reads the simulated region in ``sim/``. An incident
+with no usable source gets an adapter whose every read
 fails, so the investigation reports missing telemetry instead of crashing.
 """
 
@@ -41,6 +42,13 @@ class UnavailableTelemetry:
         raise TelemetryError(self.reason)
 
 
+@lru_cache(maxsize=4)
+def _sim(base_url: str) -> TelemetryPort:
+    from rr_telemetry.sim import SimTelemetry
+
+    return SimTelemetry(base_url)
+
+
 @lru_cache(maxsize=1)
 def _gcp() -> TelemetryPort:
     from rr_telemetry.gcp import GcpTelemetry
@@ -55,9 +63,12 @@ def telemetry_for(
     fixture: str | None,
     t0: datetime,
     applied_at: datetime | None = None,
+    sim_url: str = "http://simcloud:8080",
 ) -> TelemetryPort:
     if mode == "gcp":
         return _gcp()
+    if mode == "sim":
+        return _sim(sim_url)
     if not fixture:
         return UnavailableTelemetry("TELEMETRY=fixture but the alert names no rr_fixture bundle")
     try:

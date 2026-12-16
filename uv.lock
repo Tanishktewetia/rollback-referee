@@ -13,6 +13,7 @@ members = [
     "rr-domain",
     "rr-eval",
     "rr-executor",
+    "rr-sim",
     "rr-telemetry",
     "rr-worker",
 ]
@@ -1189,6 +1190,7 @@ dependencies = [
     { name = "rr-domain" },
     { name = "rr-eval" },
     { name = "rr-executor" },
+    { name = "rr-sim" },
     { name = "rr-telemetry" },
     { name = "rr-worker" },
 ]
@@ -1216,6 +1218,7 @@ requires-dist = [
     { name = "rr-domain", editable = "packages/domain" },
     { name = "rr-eval", editable = "eval" },
     { name = "rr-executor", editable = "apps/executor" },
+    { name = "rr-sim", editable = "sim" },
     { name = "rr-telemetry", editable = "packages/telemetry" },
     { name = "rr-worker", editable = "apps/worker" },
 ]
@@ -1361,6 +1364,31 @@ requires-dist = [
     { name = "google-auth", extras = ["requests"], specifier = ">=2.63.6" },
     { name = "google-cloud-run", specifier = ">=0.16.3" },
     { name = "rr-common", editable = "packages/common" },
+    { name = "rr-db", editable = "packages/db" },
+    { name = "rr-domain", editable = "packages/domain" },
+    { name = "rr-telemetry", editable = "packages/telemetry" },
+    { name = "uvicorn", extras = ["standard"], specifier = ">=0.57.0" },
+]
+
+[[package]]
+name = "rr-sim"
+version = "0.1.0"
+source = { editable = "sim" }
+dependencies = [
+    { name = "checkout-svc" },
+    { name = "fastapi" },
+    { name = "httpx" },
+    { name = "rr-db" },
+    { name = "rr-domain" },
+    { name = "rr-telemetry" },
+    { name = "uvicorn", extra = ["standard"] },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "checkout-svc", editable = "services/checkout" },
+    { name = "fastapi", specifier = ">=0.168.1" },
+    { name = "httpx", specifier = ">=0.29.0" },
     { name = "rr-db", editable = "packages/db" },
     { name = "rr-domain", editable = "packages/domain" },
     { name = "rr-telemetry", editable = "packages/telemetry" },

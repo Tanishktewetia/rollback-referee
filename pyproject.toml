@@ -16,6 +16,7 @@ dependencies = [
     "rr-eval",
     "checkout-svc",
     "payments-stub",
+    "rr-sim",
 ]
 
 [dependency-groups]
@@ -46,6 +47,7 @@ members = [
     "eval",
     "services/checkout",
     "services/payments-stub",
+    "sim",
 ]
 
 [tool.uv.sources]
@@ -59,6 +61,7 @@ rr-executor = { workspace = true }
 rr-eval = { workspace = true }
 checkout-svc = { workspace = true }
 payments-stub = { workspace = true }
+rr-sim = { workspace = true }
 
 # ---------- tooling ----------
 
@@ -74,7 +77,7 @@ ignore = ["S101"]  # assert is fine in tests
 [tool.ruff.lint.isort]
 known-first-party = [
     "rr_common", "rr_domain", "rr_db", "rr_telemetry", "rr_api", "rr_worker",
-    "rr_executor", "rr_eval", "checkout_svc", "payments_stub",
+    "rr_executor", "rr_eval", "checkout_svc", "payments_stub", "rr_sim",
 ]
 
 [tool.ruff.lint.per-file-ignores]
@@ -88,7 +91,7 @@ plugins = ["pydantic.mypy"]
 mypy_path = [
     "packages/common/src", "packages/domain/src", "packages/db/src", "packages/telemetry/src",
     "apps/api/src", "apps/worker/src", "apps/executor/src", "eval/src",
-    "services/checkout/src", "services/payments-stub/src",
+    "services/checkout/src", "services/payments-stub/src", "sim/src",
 ]
 explicit_package_bases = true
 

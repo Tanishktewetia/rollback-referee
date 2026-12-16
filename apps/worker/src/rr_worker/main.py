@@ -58,6 +58,7 @@ def build_deps(settings: Settings, clock: Clock | None = None) -> WorkerDeps:
             fixture=incident.telemetry_source,
             t0=incident.opened_at,
             applied_at=applied_at,
+            sim_url=settings.sim_url,
         )
 
     return WorkerDeps(

@@ -1,0 +1,24 @@
+[project]
+name = "rr-sim"
+version = "0.1.0"
+description = "Simulation lab: a simulated Cloud Run region, customer load, scenarios, chaos and load tests"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "rr-domain",
+    "rr-db",
+    "rr-telemetry",
+    "checkout-svc",
+    "fastapi>=0.168.1",
+    "uvicorn[standard]>=0.57.0",
+    "httpx>=0.29.0",
+]
+
+[project.scripts]
+rr-sim = "rr_sim.__main__:main"
+
+[build-system]
+requires = ["uv_build>=0.13.0,<0.14.0"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "rr_sim"

@@ -46,6 +46,7 @@ class Settings:
     """Runtime configuration, normally read from the environment."""
 
     fault_rate: float = 0.0
+    fault_message: str = "injected fault"
     dependency_url: str = "http://localhost:8082"
     dependency_timeout_s: float = 2.0
     payments_api_key: str = "test-key"
@@ -57,6 +58,7 @@ class Settings:
         seed = os.environ.get("RANDOM_SEED")
         return cls(
             fault_rate=_env_float("FAULT_RATE", 0.0),
+            fault_message=os.environ.get("FAULT_MESSAGE", "injected fault"),
             dependency_url=os.environ.get("DEPENDENCY_URL", "http://localhost:8082"),
             dependency_timeout_s=_env_float("DEPENDENCY_TIMEOUT_S", 2.0),
             payments_api_key=os.environ.get("PAYMENTS_API_KEY", "test-key"),
@@ -137,7 +139,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.post("/checkout", response_model=None)
     async def checkout(body: CheckoutRequest, request: Request) -> JSONResponse:
         if rng.random() < cfg.fault_rate:
-            return fail(request, 500, {"error": "injected fault", "revision": cfg.revision})
+            return fail(request, 500, {"error": cfg.fault_message, "revision": cfg.revision})
 
         total = sum(i.qty * i.price_cents for i in body.items)
         order_id = f"ord_{uuid.uuid4().hex[:12]}"

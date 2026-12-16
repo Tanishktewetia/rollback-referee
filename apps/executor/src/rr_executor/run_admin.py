@@ -1,4 +1,4 @@
-"""Pick the Run Admin adapter: Cloud Run Admin v2, or the fixture-driven fake.
+"""Pick the Run Admin adapter: Cloud Run Admin v2, the simulated region, or the fake.
 
 ``RUN_ADMIN=fake`` gives each incident its own fake service, seeded from the incident's
 fixture bundle the first time the executor touches it and saved under
@@ -25,6 +25,13 @@ def _gcp() -> RunAdminPort:
     return GcpRunAdmin()
 
 
+@lru_cache(maxsize=4)
+def _sim(base_url: str) -> RunAdminPort:
+    from rr_telemetry.sim import SimRunAdmin
+
+    return SimRunAdmin(base_url)
+
+
 class RunAdminFactory:
     def __init__(self, settings: Settings, clock: Clock):
         self.settings = settings
@@ -34,6 +41,8 @@ class RunAdminFactory:
     def __call__(self, incident: Incident, service: Service) -> RunAdminPort:
         if self.settings.run_admin == "gcp":
             return _gcp()
+        if self.settings.run_admin == "sim":
+            return _sim(self.settings.sim_url)
         return self.fake_for(incident, service)
 
     def fake_for(self, incident: Incident, service: Service) -> FakeRunAdmin:

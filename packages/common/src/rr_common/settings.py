@@ -62,9 +62,11 @@ class Settings(BaseSettings):
     prompts_dir: str = "prompts"
     runbooks_dir: str = "runbooks"
 
-    telemetry: Literal["fixture", "gcp"] = "fixture"
+    telemetry: Literal["fixture", "gcp", "sim"] = "fixture"
     fixtures_dir: str = "fixtures"
-    run_admin: Literal["fake", "gcp"] = "fake"
+    run_admin: Literal["fake", "gcp", "sim"] = "fake"
+    # The simulated Cloud Run region in sim/ (TELEMETRY=sim / RUN_ADMIN=sim); local only.
+    sim_url: str = "http://simcloud:8080"
     fake_run_admin_state: str | None = None  # JSON file so the fake survives restarts
 
     job_dispatch: Literal["poll", "cloud_tasks"] = "poll"
@@ -95,6 +97,8 @@ class Settings(BaseSettings):
                 raise ValueError("AUTH_MODE=dev is not allowed outside local/test")
             if self.internal_auth == "none":
                 raise ValueError("INTERNAL_AUTH=none is not allowed outside local/test")
+            if "sim" in (self.telemetry, self.run_admin):
+                raise ValueError("TELEMETRY/RUN_ADMIN=sim is not allowed outside local/test")
         if self.auth_mode == "supabase" and not self.supabase_jwks_url:
             raise ValueError("AUTH_MODE=supabase needs SUPABASE_JWKS_URL")
         return self
