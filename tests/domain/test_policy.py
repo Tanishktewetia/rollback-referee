@@ -242,3 +242,20 @@ def test_exact_fivefold_ratio_is_eligible() -> None:
     f = features(stats=[_stat(NEW, 105, 5), _stat(OLD, 105, 1)])
     assert f.newest_vs_previous_ratio() == 5
     assert evaluate(inp(features=f)).eligible
+
+
+@pytest.mark.parametrize("position", [0, 1])
+@pytest.mark.parametrize("marker", ["true", "TRUE", "unknown", ""])
+def test_migration_marker_on_either_revision_blocks(position: int, marker: str) -> None:
+    revisions = history()
+    revisions.revisions[position].labels["migration-blocks-rollback"] = marker
+    result = evaluate(inp(history=revisions))
+    assert not result.eligible
+    assert any("migration" in reason for reason in result.reasons)
+
+
+def test_explicit_no_migration_marker_allows_rollback() -> None:
+    revisions = history()
+    for revision in revisions.revisions:
+        revision.labels["migration-blocks-rollback"] = "false"
+    assert evaluate(inp(history=revisions)).eligible

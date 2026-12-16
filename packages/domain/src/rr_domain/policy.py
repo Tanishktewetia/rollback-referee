@@ -222,8 +222,14 @@ def evaluate(inp: PolicyInput, config: PolicyConfig | None = None) -> PolicyResu
     if target_info is not None:
         if target_info.labels.get(COMPATIBLE_LABEL) != "true":
             compat.append(f"Blocked: {target} is not labelled {COMPATIBLE_LABEL}=true")
-        if target_info.labels.get(MIGRATION_LABEL) == "true":
-            compat.append(f"Blocked: a migration blocks rolling back to {target}")
+        # Either revision can carry the marker. Only absence or explicit
+        # "false" is safe. A malformed value requires an operator review.
+        for revision in (target_info, _find(inp.history, f.newest_revision)):
+            if revision is not None and revision.labels.get(MIGRATION_LABEL, "false") != "false":
+                compat.append(
+                    f"Blocked: a migration blocks rolling back to {target} "
+                    f"({MIGRATION_LABEL} on {revision.name})"
+                )
     gate("compatibility", compat)
 
     # 7. Runbook
