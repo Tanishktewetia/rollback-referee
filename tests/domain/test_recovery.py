@@ -136,3 +136,12 @@ def test_config_version_and_deadline() -> None:
     r = run(CLEAN, probes(True, True, True), 13, config=cfg)
     assert r.outcome == "inconclusive_low_traffic" and r.policy_version == "strict"
     assert cfg.deadline(APPLIED) == APPLIED + timedelta(minutes=13)
+
+
+def test_an_empty_minute_cannot_establish_recovery() -> None:
+    traffic = [(60, 0), (0, 0), (60, 0)] * 5
+    ps = probes(True, True, True)
+    assert run(traffic, ps, 7).outcome == "pending"
+    result = run(traffic, ps, 13)
+    assert result.outcome == "inconclusive_low_traffic"
+    assert any("zero requests" in reason for reason in result.reasons)

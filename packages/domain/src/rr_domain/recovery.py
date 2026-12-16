@@ -154,12 +154,15 @@ def evaluate_recovery(
         rates = ", ".join(_pct(w.error_rate) for w in last)
         if missing:
             problems.append(f"{len(missing)} of the last {cfg.windows} windows have no points")
+        empty = [w for w in last if not w.missing and w.requests == 0]
+        if empty:
+            problems.append(f"{len(empty)} of the last {cfg.windows} windows have zero requests")
         if high:
             problems.append(
                 f"5xx at or above {_pct(cfg.max_error_rate)} in {len(high)} of the last "
                 f"{cfg.windows} windows ({rates})"
             )
-        else:
+        elif not empty and not missing:
             checks.append(f"last {cfg.windows} windows under {_pct(cfg.max_error_rate)} ({rates})")
         if requests < cfg.min_requests:
             problems.append(f"{requests} requests across them (need {cfg.min_requests})")
@@ -178,6 +181,6 @@ def evaluate_recovery(
         return result("telemetry_unavailable", problems)
     if any(w.missing for w in last):
         return result("telemetry_unavailable", problems)
-    if requests < cfg.min_requests:
+    if requests < cfg.min_requests or any(w.requests == 0 for w in last):
         return result("inconclusive_low_traffic", ["cannot confirm recovery", *problems])
     return result("recovery_failed", problems)
