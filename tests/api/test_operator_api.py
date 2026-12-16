@@ -336,10 +336,11 @@ async def test_database_outage_is_503_not_500(deps: WorkerDeps, clock: FakeClock
     """Found by the simulation lab's Postgres restart: a dropped or refused connection
     must read as "retry shortly", not as a server bug."""
     from sqlalchemy.exc import OperationalError
+    from sqlalchemy.exc import TimeoutError as PoolTimeout
 
     dropped = OperationalError("SELECT 1", {}, Exception("connection was closed"))
     unresolvable = socket.gaierror(-2, "Name or service not known")
-    for exc in (dropped, ConnectionRefusedError("refused"), unresolvable):
+    for exc in (dropped, ConnectionRefusedError("refused"), unresolvable, PoolTimeout()):
 
         def down(exc: Exception = exc) -> Any:
             raise exc

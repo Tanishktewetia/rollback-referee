@@ -11,6 +11,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import InterfaceError, OperationalError
+from sqlalchemy.exc import TimeoutError as PoolTimeout
 
 from rr_api.routes import actions, incidents, internal, session
 from rr_api.sweep import sweep
@@ -23,7 +24,8 @@ log = get_logger(__name__)
 
 # Raised while Postgres is restarting or failing over: the connection dropped or was refused,
 # or the host name briefly stopped resolving (asyncpg raises that DNS error unwrapped).
-DATABASE_DOWN = (OperationalError, InterfaceError, ConnectionError, socket.gaierror)
+# Saturation can also exhaust the API's local pool while Postgres is healthy.
+DATABASE_DOWN = (OperationalError, InterfaceError, ConnectionError, socket.gaierror, PoolTimeout)
 
 
 async def database_unavailable(request: Request, exc: Exception) -> JSONResponse:
