@@ -29,12 +29,14 @@ jobs:
       TAG: ${{ github.sha }}
       SUPABASE_URL: ${{ vars.SUPABASE_URL }}
       SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
-      TF_VAR_azure_openai_base_url: ${{ vars.AZURE_OPENAI_BASE_URL }}
       TF_VAR_supabase_jwks_url: ${{ vars.SUPABASE_JWKS_URL }}
       TF_VAR_dashboard_origin: ${{ vars.DASHBOARD_ORIGIN }}
-      TF_VAR_oncall_email: ${{ vars.ONCALL_EMAIL }}
+      # Secrets, not variables: Actions logs of a public repository are public, and only
+      # secrets are masked (Terraform prints the email and billing account in its plan).
+      TF_VAR_oncall_email: ${{ secrets.ONCALL_EMAIL }}
+      TF_VAR_azure_openai_base_url: ${{ secrets.AZURE_OPENAI_BASE_URL }}
       # Without these, CI's apply would plan the budget away.
-      TF_VAR_billing_account: ${{ vars.BILLING_ACCOUNT }}
+      TF_VAR_billing_account: ${{ secrets.BILLING_ACCOUNT }}
       TF_VAR_budget_currency: ${{ vars.BUDGET_CURRENCY || 'USD' }}
       TF_VAR_monthly_budget: ${{ vars.MONTHLY_BUDGET || '25' }}
     steps:

@@ -67,13 +67,22 @@ For Supabase, `DATABASE_URL` is the **session** pooler (`postgresql+asyncpg://..
 the direct host is IPv6-only, which Cloud Run can't reach by default, and the transaction
 pooler on port 6543 breaks asyncpg's prepared statements, so the services refuse it.
 
-Then set the GitHub repository variables `GCP_PROJECT_ID`, `GCP_WIF_PROVIDER` and
-`GCP_DEPLOYER_SA` from `terraform output`, `BILLING_ACCOUNT`, `BUDGET_CURRENCY` and
-`MONTHLY_BUDGET` as in `staging.tfvars` (otherwise CI's apply removes the budget), plus
-`SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_JWKS_URL` from the Supabase project (the URL and anon key are public values that
-get compiled into the dashboard bundle). From then on CI calls `.github/workflows/deploy.yml`
-after every green run for a push to `main` (never for a pull request, forks included): it
-builds the images, runs the migrations as a Cloud Run job and applies Terraform. Set `ONCALL_EMAIL` too, or the dead-letter alert has no one to tell.
+Then set:
+
+- repository variables (the deploy job's `if` reads them before its environment loads):
+  `GCP_PROJECT_ID`, `GCP_WIF_PROVIDER` and `GCP_DEPLOYER_SA` from
+  `terraform output`; `BUDGET_CURRENCY` and `MONTHLY_BUDGET` as in `staging.tfvars`;
+  `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_JWKS_URL` from the Supabase project
+  (the URL and anon key are public values compiled into the dashboard bundle)
+- secrets on the `staging` environment, which the deploy job runs in: `BILLING_ACCOUNT`,
+  `ONCALL_EMAIL` and `AZURE_OPENAI_BASE_URL`. Actions logs of
+  a public repository are public and only secrets are masked, and Terraform prints the
+  email and billing account in its plan. Without `BILLING_ACCOUNT`, CI's apply removes the
+  budget; without `ONCALL_EMAIL`, the dead-letter alert has no one to tell.
+
+From then on CI calls `.github/workflows/deploy.yml` after every green run for a push to
+`main` (never for a pull request, forks included): it builds the images, runs the
+migrations as a Cloud Run job and applies Terraform.
 
 ## Operators
 
