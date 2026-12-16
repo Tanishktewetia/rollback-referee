@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import socket
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -18,8 +19,9 @@ from rr_domain.ports import Clock, SystemClock
 
 log = get_logger(__name__)
 
-# Raised while Postgres is restarting or failing over: the connection dropped or was refused.
-DATABASE_DOWN = (OperationalError, InterfaceError, ConnectionError)
+# Raised while Postgres is restarting or failing over: the connection dropped or was refused,
+# or the host name briefly stopped resolving (asyncpg raises that DNS error unwrapped).
+DATABASE_DOWN = (OperationalError, InterfaceError, ConnectionError, socket.gaierror)
 
 
 async def database_unavailable(request: Request, exc: Exception) -> JSONResponse:

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import socket
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -337,7 +338,8 @@ async def test_database_outage_is_503_not_500(deps: WorkerDeps, clock: FakeClock
     from sqlalchemy.exc import OperationalError
 
     dropped = OperationalError("SELECT 1", {}, Exception("connection was closed"))
-    for exc in (dropped, ConnectionRefusedError("refused")):
+    unresolvable = socket.gaierror(-2, "Name or service not known")
+    for exc in (dropped, ConnectionRefusedError("refused"), unresolvable):
 
         def down(exc: Exception = exc) -> Any:
             raise exc
