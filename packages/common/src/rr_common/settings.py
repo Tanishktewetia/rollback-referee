@@ -8,6 +8,7 @@ from __future__ import annotations
 import os
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -140,9 +141,24 @@ class Settings(BaseSettings):
                 )
         if self.auth_mode == "supabase" and not self.supabase_jwks_url:
             raise ValueError("AUTH_MODE=supabase needs SUPABASE_JWKS_URL")
+        if _port(self.database_url) == 6543:
+            # Supabase's transaction pooler (Supavisor, like PgBouncer in transaction mode)
+            # can run each statement on a different server connection, which breaks
+            # asyncpg's prepared statements at random.
+            raise ValueError(
+                "DATABASE_URL uses the transaction pooler (port 6543); use the session "
+                "pooler (port 5432 on the same host) or a direct connection"
+            )
         return self
 
 
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
     return Settings()
+
+
+def _port(url: str) -> int | None:
+    try:
+        return urlsplit(url).port
+    except ValueError:  # not a URL this check can read; the driver will say why
+        return None

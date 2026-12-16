@@ -61,6 +61,10 @@ printf %s "$DATABASE_URL"         | gcloud secrets versions add rr-database-url 
 printf %s "$AZURE_OPENAI_API_KEY" | gcloud secrets versions add rr-azure-openai-key --data-file=-
 ```
 
+For Supabase, `DATABASE_URL` is the **session** pooler (`postgresql+asyncpg://...pooler.supabase.com:5432/postgres`):
+the direct host is IPv6-only, which Cloud Run can't reach by default, and the transaction
+pooler on port 6543 breaks asyncpg's prepared statements, so the services refuse it.
+
 Then set the GitHub repository variables `GCP_PROJECT_ID`, `GCP_WIF_PROVIDER` and
 `GCP_DEPLOYER_SA` from `terraform output`, plus `SUPABASE_URL`, `SUPABASE_ANON_KEY` and
 `SUPABASE_JWKS_URL` from the Supabase project (the URL and anon key are public values that

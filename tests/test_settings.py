@@ -147,3 +147,16 @@ def test_local_defaults_are_refused_on_cloud_run(
 def test_hosted_settings_still_start_on_cloud_run(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("K_SERVICE", "rr-api")
     assert _settings().app_env == "staging"
+
+
+def test_the_transaction_pooler_is_refused() -> None:
+    # EC-OPS-012: Supavisor/PgBouncer in transaction mode hand each statement to any server
+    # connection, which breaks asyncpg's prepared statements at random.
+    url = "postgresql+asyncpg://rr.ref:pw@aws-0-us-east-1.pooler.supabase.com:6543/postgres"
+    with pytest.raises(ValueError, match="session pooler"):
+        _settings(database_url=url)
+
+
+def test_the_session_pooler_is_accepted() -> None:
+    url = "postgresql+asyncpg://rr.ref:pw@aws-0-us-east-1.pooler.supabase.com:5432/postgres"
+    assert _settings(database_url=url).database_url == url
