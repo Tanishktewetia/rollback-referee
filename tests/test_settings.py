@@ -23,6 +23,7 @@ HOSTED: dict[str, Any] = {
     "worker_url": "https://rr-worker-123.a.run.app",
     "executor_url": "https://rr-executor-123.a.run.app",
     "tasks_service_account": "sa-invoker@rr-staging.iam.gserviceaccount.com",
+    "job_lease_s": 300,
 }
 
 
@@ -114,3 +115,18 @@ def test_hosted_worker_refuses_the_replayed_model() -> None:
 
     with pytest.raises(ValueError, match="MODEL=replay"):
         build_deps(_settings(model="replay"))
+
+
+@pytest.mark.parametrize(("lease", "model_timeout"), [(120, 120.0), (299, 120.0), (300, 150.0)])
+def test_hosted_job_lease_outlasts_the_slowest_investigation(
+    lease: int, model_timeout: float
+) -> None:
+    """EC-JOB-010/015, EC-EXE-007: a lease shorter than the handler lets the sweep hand a
+    healthy job to a second instance: a second paid model run, or an execution whose
+    outcome the first instance can no longer record."""
+    with pytest.raises(ValueError, match="JOB_LEASE_S"):
+        _settings(job_lease_s=lease, model_timeout_s=model_timeout)
+
+
+def test_local_lease_stays_short_for_fast_recovery() -> None:
+    assert Settings(_env_file=None).job_lease_s == 120

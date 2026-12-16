@@ -122,6 +122,15 @@ class Settings(BaseSettings):
                     "Hosted services need JOB_DISPATCH=cloud_tasks with CLOUD_TASKS_QUEUE, "
                     "WORKER_URL, EXECUTOR_URL and TASKS_SERVICE_ACCOUNT"
                 )
+            # An investigation can make two model calls (a run and one repair) plus its
+            # telemetry reads; an execution waits up to 120 s on the operation. A lease
+            # shorter than that lets the sweep hand a healthy job to a second instance.
+            needed = int(2 * self.model_timeout_s + 60)
+            if self.job_lease_s < needed:
+                raise ValueError(
+                    f"Hosted services need JOB_LEASE_S of at least {needed} s "
+                    "(two model budgets plus a minute)"
+                )
         if self.auth_mode == "supabase" and not self.supabase_jwks_url:
             raise ValueError("AUTH_MODE=supabase needs SUPABASE_JWKS_URL")
         return self

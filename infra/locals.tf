@@ -17,6 +17,9 @@ locals {
     TELEMETRY    = "gcp"
     RUN_ADMIN    = "gcp"
     JOB_DISPATCH = "cloud_tasks"
+    # Longer than the slowest handler (two model budgets plus reads), and equal to the
+    # Cloud Run request timeout, after which the request is gone anyway.
+    JOB_LEASE_S = "300"
     # All three services validate the same hosted Settings at startup.
     AUTH_MODE             = "supabase"
     SUPABASE_JWKS_URL     = var.supabase_jwks_url

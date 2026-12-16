@@ -179,6 +179,10 @@ run "production_settings_are_not_local_ones" {
     error_message = "internal routes must require OIDC in staging"
   }
   assert {
+    condition     = alltrue([for k, s in google_cloud_run_v2_service.app : contains([for e in s.template[0].containers[0].env : "${e.name}=${e.value == null ? "" : e.value}"], "JOB_LEASE_S=300")])
+    error_message = "every service must lease jobs for longer than its slowest handler"
+  }
+  assert {
     condition     = google_cloud_run_v2_service.app["rr-api"].template[0].max_instance_request_concurrency == 40 && google_cloud_run_v2_service.app["rr-api"].template[0].scaling[0].max_instance_count == 3
     error_message = "the API's capacity (40 x 3) is what the load tests were sized against"
   }
