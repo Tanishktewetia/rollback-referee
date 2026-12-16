@@ -169,3 +169,28 @@ async def test_waits_until_the_cutoff_reaches_the_alert(deps: WorkerDeps, clock:
         inv = (await s.execute(select(Investigation))).scalar_one()
     assert inv.status == "completed"
     assert inv.cutoff_at is not None and inv.cutoff_at >= opened
+
+
+async def test_poison_investigation_escalates_from_open(
+    deps: WorkerDeps, clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """An investigation that crashes before it can leave OPEN used to fail its job for good
+    while the incident sat OPEN forever: OPEN -> ESCALATED was not a legal move."""
+    from rr_worker import main as worker_main
+
+    async def poison(deps: WorkerDeps, job: object) -> None:
+        raise RuntimeError("crashes before the incident leaves OPEN")
+
+    monkeypatch.setitem(worker_main.HANDLERS, "investigate", poison)
+    await post_fixture_alert(deps, "revision_regression_01")
+    for _ in range(5):
+        clock.advance(minutes=6)
+        assert await run_one(deps, worker_main.HANDLERS)
+    async with deps.sessions() as s:
+        incident = (await s.execute(select(Incident))).scalar_one()
+        job = (await s.execute(select(Job).where(Job.type == "investigate"))).scalar_one()
+        events = (await s.execute(select(AuditEvent.event_type))).scalars().all()
+    assert job.status == "failed"
+    assert incident.state == "ESCALATED"
+    assert "investigate job failed after 5 attempts" in (incident.escalation_reason or "")
+    assert events.count("incident_escalated") == 1

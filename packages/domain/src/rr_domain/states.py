@@ -40,7 +40,11 @@ NON_TERMINAL_INCIDENT_STATES: frozenset[IncidentState] = frozenset(
 )
 
 INCIDENT_TRANSITIONS: dict[IncidentState, frozenset[IncidentState]] = {
-    IncidentState.OPEN: frozenset({IncidentState.INVESTIGATING, IncidentState.VERIFYING}),
+    # ESCALATED: an investigation that keeps failing before it can start must still
+    # reach a human (the runner escalates permanently failed jobs).
+    IncidentState.OPEN: frozenset(
+        {IncidentState.INVESTIGATING, IncidentState.VERIFYING, IncidentState.ESCALATED}
+    ),
     IncidentState.INVESTIGATING: frozenset(
         {IncidentState.AWAITING_APPROVAL, IncidentState.ESCALATED, IncidentState.VERIFYING}
     ),

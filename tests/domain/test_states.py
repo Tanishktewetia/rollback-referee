@@ -28,6 +28,7 @@ def test_resolved_is_terminal() -> None:
     ("src", "dst"),
     [
         (IncidentState.OPEN, IncidentState.INVESTIGATING),
+        (IncidentState.OPEN, IncidentState.ESCALATED),
         (IncidentState.INVESTIGATING, IncidentState.AWAITING_APPROVAL),
         (IncidentState.INVESTIGATING, IncidentState.ESCALATED),
         (IncidentState.AWAITING_APPROVAL, IncidentState.REMEDIATING),
