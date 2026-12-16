@@ -23,6 +23,9 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 # ---------------------------------------------------------------- alert intake
 
 
+_EPOCH_MIN, _EPOCH_MAX = 946_684_800, 4_102_444_800  # 2000-01-01, 2100-01-01 UTC
+
+
 class AlertResource(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
@@ -51,6 +54,15 @@ class AlertIncident(BaseModel):
     @classmethod
     def _lower_state(cls, v: Any) -> Any:
         return v.lower() if isinstance(v, str) else v
+
+    @field_validator("started_at", "ended_at")
+    @classmethod
+    def _plausible_epoch_seconds(cls, v: int | None) -> int | None:
+        # Milliseconds instead of seconds, or a garbage value, would otherwise crash later
+        # with a 500 that Pub/Sub redelivers until the dead-letter topic takes it.
+        if v is not None and not _EPOCH_MIN <= v < _EPOCH_MAX:
+            raise ValueError(f"{v} is not a Unix time in seconds between 2000 and 2100")
+        return v
 
 
 class MonitoringAlert(BaseModel):

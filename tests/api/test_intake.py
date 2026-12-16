@@ -90,6 +90,23 @@ async def test_unparseable_message_is_acknowledged_not_looped(
     assert types == ["alert_unparseable", "alert_unparseable"]
 
 
+@pytest.mark.parametrize("field", ["started_at", "ended_at"])
+@pytest.mark.parametrize("ts", [1764590400000, 253402300800, -(10**12), 0])
+async def test_out_of_range_timestamp_is_acknowledged_not_looped(
+    client: httpx.AsyncClient, sessions: Sessions, field: str, ts: int
+) -> None:
+    """Milliseconds instead of seconds, year 10000 or a negative epoch used to crash intake
+    with a 500, which Pub/Sub redelivers until the message is dead-lettered."""
+    body = alert_body(state="closed" if field == "ended_at" else "open")
+    body["incident"][field] = ts
+    r = await client.post("/internal/alerts/pubsub", json=push(body, f"m-{field}-{ts}"))
+    assert r.status_code == 204
+    assert await _count(sessions, Incident) == 0
+    async with sessions() as s:
+        types = (await s.execute(select(AuditEvent.event_type))).scalars().all()
+    assert types == ["alert_unparseable"]
+
+
 async def test_console_test_message_is_only_logged(
     client: httpx.AsyncClient, sessions: Sessions
 ) -> None:

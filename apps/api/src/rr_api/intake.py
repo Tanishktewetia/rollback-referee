@@ -75,13 +75,16 @@ async def process_push(session: AsyncSession, push: PubSubPush, now: datetime) -
     try:
         alert = MonitoringAlert.model_validate(body)
     except ValidationError as exc:
+        # Context can hold the raised exception, which JSONB cannot store, and the input
+        # can be the whole payload. Location, message and type are enough to debug.
+        errors = exc.errors(include_url=False, include_context=False, include_input=False)
         await audit(
             session,
             incident_id=None,
             actor="pubsub",
             event_type="alert_unparseable",
             now=now,
-            details={"message_id": message_id, "error": exc.errors()[:3]},
+            details={"message_id": message_id, "error": errors[:3]},
         )
         return IntakeResult("unparseable", detail="payload does not match schema 1.2")
 
