@@ -473,6 +473,10 @@ def _json_or_none(text: str | None) -> str | None:
 
 
 def build_model(settings: Settings, pricing: Pricing) -> InvestigatorModel:
+    if settings.app_env in ("staging", "production") and settings.model == "replay":
+        # The replay model answers only for recorded fixtures: a real incident would get
+        # no diagnosis at all.
+        raise ValueError("MODEL=replay is for fixtures; hosted workers need azure_openai or gemini")
     if settings.model == "azure_openai":
         return AzureOpenAIModel(settings)
     if settings.model == "gemini":

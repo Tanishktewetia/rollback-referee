@@ -107,3 +107,10 @@ def test_hosted_internal_auth_pins_audience_and_callers(override: dict[str, Any]
 def test_hosted_dispatch_is_fully_configured_cloud_tasks(override: dict[str, Any]) -> None:
     with pytest.raises(ValidationError, match="JOB_DISPATCH"):
         _settings(**override)
+
+
+def test_hosted_worker_refuses_the_replayed_model() -> None:
+    from rr_worker.main import build_deps
+
+    with pytest.raises(ValueError, match="MODEL=replay"):
+        build_deps(_settings(model="replay"))
