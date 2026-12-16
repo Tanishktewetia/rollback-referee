@@ -19,4 +19,6 @@ ENV API_UPSTREAM=http://api:8080
 # The image's own entrypoint reads the nameservers from /etc/resolv.conf into
 # NGINX_LOCAL_RESOLVERS, which the template's resolver directive uses.
 ENV NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
+# The base image already runs as nginx (uid 101); say so for scanners and reviewers.
+USER 101
 EXPOSE 8080
