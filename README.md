@@ -40,16 +40,18 @@ Fixtures prove the decisions; the [simulation lab](sim/) asks whether the whole 
 - a simulated Cloud Run region serving real checkout traffic, with each fake commit deployed as a real build of the checkout service
 - a director that deploys bad commits, breaks dependencies, plays the operator and scores every decision against the region's actual traffic split
 
-Final run with the live model and chaos (worker, executor and API replicas killed and restarted mid-run): **14 of 14 scenarios passed, and all 6 database invariants held** ([report](sim/results/2026-12-16-scenarios-chaos-final.md)).
+Latest run, on the final Phase 8 code with the live model and chaos (worker, executor and API replicas killed and restarted mid-run): **14 of 14 scenarios passed, and all 6 database invariants held** ([report](sim/results/2026-12-16-scenarios-chaos-head-rerun.md); earlier runs are listed in the [lab README](sim/README.md#results)).
 - **Rolled back and proven:** bad canary, bad config, bad commit at 100%, Run Admin timing out after applying, and two operators approving 20 times at once. Each made exactly one traffic write, and the live split matched the approved change.
 - **Escalated, no write:** dependency outage after a clean deploy, telemetry down, a hole in baseline metrics, a teammate deploying while the proposal waited (STALE), rejection, and expiry.
-- **Refused to resolve:** a rollback that didn't fix things, and a service too quiet to prove recovery.
+- **Refused to resolve:** a rollback that didn't fix things. The nearly idle service, which may go either way, was escalated before any proposal this time: its empty minutes read as missing telemetry, which is the known limit below.
 
 Load suite, with thresholds fixed before the first run ([report](sim/results/2026-12-16-load.md)):
 - **Alert storm.** 400 alerts became exactly 400 incidents, with 400 finished investigations. The alerts went out as 1,271 Pub/Sub pushes, each open delivered 3 times and 71 closes arriving before their open, at 568 pushes/s with p95 191 ms and 0 errors. The queue drained in 63 s with a worker killed mid-drain.
 - **Operator reads.** 100 concurrent operators through the load balancer: 520 req/s, p95 162 ms, p99 258 ms, 0 errors.
 - **API replica killed under load.** 0 errors in 7,087 requests.
 - **Postgres restarted under load.** 24 requests were answered 503 while it was down, and reads recovered in 0.4 s with no container restarted.
+
+A production-shaped variant gives every service Cloud Run's limits (1 CPU, 512 MB, three replicas, Postgres capped at 60 connections) and sends load from separate k6 "client machines". It passed intake under replica kills, a 40-operator approval race with one write per approval, a ramp to 1,200 reads/s (floor 1,014 reads/s error-free, then load shed with 503 rather than errors), and 30 minutes at 150 reads/s with 0 errors ([high-traffic suite](sim/README.md#high-traffic-suite-production-shaped)). Where it stands against production is in [docs/production-readiness.md](docs/production-readiness.md).
 
 The lab found and fixed three problems in the referee:
 - the worker investigated before its metrics window covered the alert
@@ -145,6 +147,8 @@ docs/decisions    why things are the way they are
 
 - **Least privilege.** Each Cloud Run service has its own service account. Only the executor's can change traffic, and only on the checkout service. Internal routes accept only Google-signed OIDC tokens.
 - **No polling in production.** Postgres is the queue, with `SKIP LOCKED`, leases and fencing tokens. Cloud Tasks carries only "run job X now", and a scheduled sweep reclaims anything that was dropped ([ADR 0007](docs/decisions/0007-postgres-is-the-queue.md)).
+- **Connection budget.** Each service's worst case (instances × pool + overflow) is set in Terraform, and `terraform plan` refuses a configuration that could exceed the database's connection budget.
+- **Ambiguous writes are never guessed.** A lost or 5xx reply to a traffic change, or a crash mid-write, makes the action UNKNOWN until Run Admin shows what happened. If it can't tell for 10 minutes, a human is told and the executor stops writing ([ADR 0013](docs/decisions/0013-interrupted-writes-become-unknown.md)).
 - **Everything is audited.** Each transition writes an audit event with the actor, and approvals and rejections record the operator's reason.
 - **Deploys.** CI lints, type-checks, runs the tests and the replayed eval, builds the images and validates Terraform. `deploy.yml` ships to staging through Workload Identity Federation once the GCP variables are set.
 
