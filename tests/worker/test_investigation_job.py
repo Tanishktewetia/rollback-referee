@@ -143,3 +143,29 @@ async def test_model_failure_still_produces_a_report(deps: WorkerDeps, clock: Fa
     assert inv.validation_errors and "model_error" in inv.validation_errors[-1]
     assert inv.report is not None
     assert inv.report["hypotheses"][0]["cause"] == "shared_dependency"
+
+
+async def test_waits_until_the_cutoff_reaches_the_alert(deps: WorkerDeps, clock: FakeClock) -> None:
+    """Found by the simulation lab: an alert that fires fast must not be investigated on
+    data that ends before it started. The job waits until now - 3 min >= alert start."""
+    await post_fixture_alert(deps, "revision_regression_01")
+    opened = clock.now()
+    assert await run_one(deps, HANDLERS)  # claimed at once, deferred
+    async with deps.sessions() as s:
+        incident = (await s.execute(select(Incident))).scalar_one()
+        job = (await s.execute(select(Job).where(Job.type == "investigate"))).scalar_one()
+        events = (await s.execute(select(AuditEvent.event_type))).scalars().all()
+        assert (await s.execute(select(Investigation))).first() is None
+    assert incident.state == "OPEN"
+    assert job.status == "pending" and job.attempts == 0
+    assert job.next_run_at == opened + timedelta(minutes=3)
+    assert "investigation_waiting_for_data" in events
+
+    clock.advance(minutes=2)
+    assert not await run_one(deps, HANDLERS)  # not due yet
+    clock.advance(minutes=1)
+    assert await run_one(deps, HANDLERS)
+    async with deps.sessions() as s:
+        inv = (await s.execute(select(Investigation))).scalar_one()
+    assert inv.status == "completed"
+    assert inv.cutoff_at is not None and inv.cutoff_at >= opened

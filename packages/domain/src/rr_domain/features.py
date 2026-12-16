@@ -259,7 +259,11 @@ def compute_features(
         {r for r in (newest, previous) if r is not None}
         - {s.revision for s in incident if s.requests >= LOW_SAMPLE_REQUESTS}
     )
-    gaps = _gaps(series, [("baseline", baseline_start, first_bad), ("incident", first_bad, cutoff)])
+    # Minutes after the cutoff were never read, so they cannot be missing.
+    gaps = _gaps(
+        series,
+        [("baseline", baseline_start, min(first_bad, cutoff)), ("incident", first_bad, cutoff)],
+    )
 
     return Features(
         t0=t0m,

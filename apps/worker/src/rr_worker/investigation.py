@@ -71,6 +71,24 @@ async def run_investigation(deps: WorkerDeps, job: jobs.ClaimedJob) -> None:
             await jobs.complete(s, job, now)
             log.info("investigation_skipped", state=incident.state if incident else None)
             return
+        ready_at = incident.opened_at + INGESTION_LAG
+        if now < ready_at:
+            # Metrics are only trusted up to now - INGESTION_LAG. Until that cutoff reaches
+            # the alert's start, the window cannot contain the minutes that fired the alert
+            # (a fast alert would otherwise be investigated on pre-incident data only).
+            await jobs.reschedule(s, job, now, ready_at)
+            if job.attempts <= 1:
+                await audit(
+                    s,
+                    incident_id=incident.id,
+                    actor="worker",
+                    event_type="investigation_waiting_for_data",
+                    now=now,
+                    details={"ready_at": ready_at.isoformat(), "attempt": attempt},
+                    correlation_id=str(job.id),
+                )
+            log.info("investigation_deferred", ready_at=ready_at.isoformat())
+            return
         service = await s.get(Service, incident.service_id)
         assert service is not None
         if incident.state != IncidentState.INVESTIGATING.value:
