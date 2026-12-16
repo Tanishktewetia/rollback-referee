@@ -112,3 +112,33 @@ async def test_poll_mode_dispatches_nothing(deps: WorkerDeps, clock: FakeClock) 
         deps.sessions, clock.now() + timedelta(minutes=1), CloudTasksDispatcher(deps.settings, fake)
     )
     assert r.dispatched == 0 and fake.tasks == []
+
+
+async def test_sweep_does_not_duplicate_a_pending_reconcile(
+    deps: WorkerDeps, clock: FakeClock
+) -> None:
+    a = await proposal(deps, await investigate(deps, "revision_regression_01"))
+    await approve(deps, a)
+    async with transaction(deps.sessions) as s:
+        await s.execute(
+            update(Action).where(Action.id == a.id).values(state="UNKNOWN", updated_at=clock.now())
+        )
+        await jobs.enqueue(
+            s,
+            type="reconcile",
+            aggregate_id=a.incident_id,
+            dedup_key=f"reconcile:{a.id}:1",
+            payload={"action_id": str(a.id)},
+            run_at=clock.now() + timedelta(seconds=210),
+            now=clock.now(),
+        )
+    clock.advance(minutes=3)
+    assert (await sweep(deps.sessions, clock.now())).reconciles_queued == 0
+    clock.advance(minutes=1)
+    async with transaction(deps.sessions) as s:
+        job = await jobs.claim(s, types=["reconcile"], owner="executor", now=clock.now())
+        assert job is not None
+    assert (await sweep(deps.sessions, clock.now())).reconciles_queued == 0
+    async with transaction(deps.sessions) as s:
+        await jobs.complete(s, job, clock.now())
+    assert (await sweep(deps.sessions, clock.now())).reconciles_queued == 1
