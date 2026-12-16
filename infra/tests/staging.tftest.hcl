@@ -158,6 +158,13 @@ run "secrets_reach_only_their_readers" {
 run "production_settings_are_not_local_ones" {
   assert {
     condition = alltrue([for s in google_cloud_run_v2_service.app : alltrue([
+      for name in ["OIDC_AUDIENCE", "OIDC_ALLOWED_EMAILS", "CLOUD_TASKS_QUEUE", "WORKER_URL", "EXECUTOR_URL", "TASKS_SERVICE_ACCOUNT"] :
+      length([for e in s.template[0].containers[0].env : e if e.name == name && e.value != null && e.value != ""]) == 1
+    ])])
+    error_message = "Settings refuses to start a hosted service without its OIDC audience, caller list and Cloud Tasks settings."
+  }
+  assert {
+    condition = alltrue([for s in google_cloud_run_v2_service.app : alltrue([
       for expected in ["AUTH_MODE=supabase", "SUPABASE_JWKS_URL=${var.supabase_jwks_url}", "TELEMETRY=gcp", "RUN_ADMIN=gcp"] :
       contains([for e in s.template[0].containers[0].env : "${e.name}=${e.value == null ? "" : e.value}"], expected)
     ])])

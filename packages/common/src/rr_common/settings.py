@@ -106,6 +106,22 @@ class Settings(BaseSettings):
                 raise ValueError("TELEMETRY/RUN_ADMIN=sim is not allowed outside local/test")
             if self.run_admin != "gcp" or self.telemetry != "gcp":
                 raise ValueError("Hosted services require RUN_ADMIN=gcp and TELEMETRY=gcp")
+            # Anyone can mint a Google-signed ID token, so the audience and the caller
+            # list are what keep the internal routes internal.
+            if not self.oidc_audience or not self.oidc_allowed_emails:
+                raise ValueError("Hosted services need OIDC_AUDIENCE and OIDC_ALLOWED_EMAILS")
+            # Poll mode runs no background loop on Cloud Run; jobs would never run.
+            dispatch = (
+                self.cloud_tasks_queue,
+                self.worker_url,
+                self.executor_url,
+                self.tasks_service_account,
+            )
+            if self.job_dispatch != "cloud_tasks" or not all(dispatch):
+                raise ValueError(
+                    "Hosted services need JOB_DISPATCH=cloud_tasks with CLOUD_TASKS_QUEUE, "
+                    "WORKER_URL, EXECUTOR_URL and TASKS_SERVICE_ACCOUNT"
+                )
         if self.auth_mode == "supabase" and not self.supabase_jwks_url:
             raise ValueError("AUTH_MODE=supabase needs SUPABASE_JWKS_URL")
         return self

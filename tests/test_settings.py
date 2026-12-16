@@ -16,6 +16,13 @@ HOSTED: dict[str, Any] = {
     "internal_auth": "oidc",
     "telemetry": "gcp",
     "run_admin": "gcp",
+    "oidc_audience": "https://rr-api-123.a.run.app",
+    "oidc_allowed_emails": ["sa-invoker@rr-staging.iam.gserviceaccount.com"],
+    "job_dispatch": "cloud_tasks",
+    "cloud_tasks_queue": "projects/rr-staging/locations/us-central1/queues/rr-jobs",
+    "worker_url": "https://rr-worker-123.a.run.app",
+    "executor_url": "https://rr-executor-123.a.run.app",
+    "tasks_service_account": "sa-invoker@rr-staging.iam.gserviceaccount.com",
 }
 
 
@@ -73,3 +80,30 @@ async def test_api_sizes_its_pool_from_settings() -> None:
     async with app.router.lifespan_context(app):
         pool = app.state.engine.pool
         assert (pool.size(), pool._max_overflow) == (2, 1)
+
+
+def test_the_full_hosted_configuration_is_accepted() -> None:
+    assert _settings().job_dispatch == "cloud_tasks"
+
+
+@pytest.mark.parametrize("override", [{"oidc_audience": None}, {"oidc_allowed_emails": []}])
+def test_hosted_internal_auth_pins_audience_and_callers(override: dict[str, Any]) -> None:
+    """Without both, any Google-signed ID token, which anyone can mint, reaches the
+    internal routes."""
+    with pytest.raises(ValidationError, match="OIDC"):
+        _settings(**override)
+
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        {"job_dispatch": "poll"},
+        {"cloud_tasks_queue": None},
+        {"worker_url": None},
+        {"executor_url": None},
+        {"tasks_service_account": None},
+    ],
+)
+def test_hosted_dispatch_is_fully_configured_cloud_tasks(override: dict[str, Any]) -> None:
+    with pytest.raises(ValidationError, match="JOB_DISPATCH"):
+        _settings(**override)
