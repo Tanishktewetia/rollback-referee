@@ -8,7 +8,8 @@ raise, so the worker and executor take exactly the code paths they take in produ
 
 - telemetry: any non-2xx, timeout or transport error becomes ``TelemetryError``
 - run admin: 409/412 -> ``EtagMismatch``; timeouts, 503 and 504 -> ``RunAdminTimeout``
-  (effect unknown, the executor reconciles); any other error -> ``RunAdminError``
+  as do 5xx and lost or invalid responses to a traffic write. The executor reconciles
+  uncertain writes. Other HTTP failures become ``RunAdminError``.
 
 The settings guard refuses ``sim`` outside ``APP_ENV=local``/``test``.
 """
@@ -113,10 +114,12 @@ class SimRunAdmin:
         except httpx.TimeoutException as exc:
             raise RunAdminTimeout(f"{what} timed out; effect unknown") from exc
         except httpx.HTTPError as exc:
+            if method == "POST":
+                raise RunAdminTimeout(f"{what}: {type(exc).__name__}; effect unknown") from exc
             raise RunAdminError(f"{what} failed: {type(exc).__name__}") from exc
         if resp.status_code in (409, 412):
             raise EtagMismatch(f"{what} rejected: {_detail(resp)}")
-        if resp.status_code in (503, 504):
+        if resp.status_code in (503, 504) or (method == "POST" and resp.is_server_error):
             raise RunAdminTimeout(f"{what} got HTTP {resp.status_code}; effect unknown")
         if resp.status_code >= 400:
             raise RunAdminError(f"{what} failed: HTTP {resp.status_code} {_detail(resp)}")
@@ -135,7 +138,10 @@ class SimRunAdmin:
             f"/v2/admin/{_path(service)}/traffic",
             json={"etag": etag, "traffic": [t.model_dump() for t in traffic]},
         )
-        return _operation(resp.json())
+        try:
+            return _operation(resp.json())
+        except (ValueError, KeyError, TypeError) as exc:
+            raise RunAdminTimeout("invalid update_traffic response; effect unknown") from exc
 
     async def get_operation(self, name: str) -> Operation:
         resp = await self._call("get_operation", "GET", f"/v2/{name}")

@@ -90,7 +90,7 @@ class Operation:
 
 
 class RunAdminError(RuntimeError):
-    """The provider rejected the call (4xx/5xx other than a timeout)."""
+    """The provider rejected the request or a read failed."""
 
 
 class EtagMismatch(RunAdminError):
@@ -98,7 +98,7 @@ class EtagMismatch(RunAdminError):
 
 
 class RunAdminTimeout(RuntimeError):
-    """The call timed out. Its effect is unknown and must be reconciled."""
+    """The call timed out or its effect is unknown. Reconcile before retrying a write."""
 
 
 class RunAdminPort(Protocol):

@@ -162,3 +162,19 @@ async def test_metric_gap_and_idle_minutes_write_no_points(http: httpx.AsyncClie
     starts = {p.start for s in series for p in s.points}
     assert gap_from not in starts and gap_from + timedelta(minutes=1) not in starts
     assert gap_from + timedelta(minutes=2) in starts
+
+
+@pytest.mark.parametrize("failure", [500, 502, "reset", "invalid_body"])
+async def test_ambiguous_traffic_write_requires_reconciliation(failure: int | str) -> None:
+    def lose_response(request: httpx.Request) -> httpx.Response:
+        if failure == "reset":
+            raise httpx.ReadError("connection lost", request=request)
+        if failure == "invalid_body":
+            return httpx.Response(200, text="incomplete")
+        return httpx.Response(int(failure))
+
+    async with httpx.AsyncClient(
+        transport=httpx.MockTransport(lose_response), base_url="http://sim"
+    ) as client:
+        with pytest.raises(RunAdminTimeout):
+            await SimRunAdmin("http://sim", client=client).update_traffic(REF, [], "e")

@@ -201,8 +201,9 @@ class GcpRunAdmin:
             raise
         except _ETAG_ERRORS as exc:
             raise EtagMismatch("service changed since the snapshot (write rejected)") from exc
-        except _TIMEOUT_ERRORS as exc:
-            raise RunAdminTimeout("update_traffic timed out; effect unknown") from exc
+        except (*_TIMEOUT_ERRORS, gexc.ServerError, ConnectionError) as exc:
+            # A 5xx or lost response can follow a successful write (ADR 0008).
+            raise RunAdminTimeout(f"update_traffic: {type(exc).__name__}; effect unknown") from exc
         except (gexc.GoogleAPIError, auth_exc.GoogleAuthError) as exc:
             raise RunAdminError(str(telemetry_error("update_traffic failed", exc))) from exc
         return Operation(name=str(lro.operation.name), done=False)
