@@ -174,6 +174,8 @@ async def _on_open(
         )
     ).scalar_one_or_none()
 
+    opened_at = alert.started() or now
+    close_at = orphan_close.occurred_at if orphan_close else None
     stmt = (
         insert(Incident)
         .values(
@@ -185,8 +187,10 @@ async def _on_open(
             symptom=inc.policy_user_labels.get("symptom", "5xx_spike"),
             summary=inc.summary or inc.policy_name or "",
             telemetry_source=inc.policy_user_labels.get("rr_fixture"),
-            opened_at=alert.started() or now,
-            closed_signal_at=orphan_close.occurred_at if orphan_close else None,
+            opened_at=opened_at,
+            # A close stamped before the open (clock skew, a hand-written payload) would put
+            # the verification deadline in the past: never record it earlier than the open.
+            closed_signal_at=max(close_at, opened_at) if close_at else None,
             version=1,
         )
         # Two concurrent opens for the same key: the partial unique index decides.
@@ -247,7 +251,11 @@ async def _on_close(
         await session.execute(
             update(Incident)
             .where(Incident.id == live.id)
-            .values(closed_signal_at=occurred, version=Incident.version + 1, updated_at=now)
+            .values(
+                closed_signal_at=max(occurred, live.opened_at),
+                version=Incident.version + 1,
+                updated_at=now,
+            )
         )
     job_id = None
     state = IncidentState(live.state)

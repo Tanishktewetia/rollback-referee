@@ -117,6 +117,23 @@ async def test_console_test_message_is_only_logged(
     assert await _count(sessions, Incident) == 0
 
 
+@pytest.mark.parametrize("close_first", [False, True])
+async def test_close_stamped_before_the_open_never_predates_it(
+    client: httpx.AsyncClient, sessions: Sessions, clock: FakeClock, close_first: bool
+) -> None:
+    """A skewed ended_at would start verification before the incident existed, so the
+    recovery deadline would already be past and the first check would be final."""
+    started = clock.now() - timedelta(minutes=5)
+    skewed_end = started - timedelta(hours=1)
+    opened = push(alert_body(started=started), "m-open")
+    closed = push(alert_body(state="closed", started=started, ended=skewed_end), "m-close")
+    for message in (closed, opened) if close_first else (opened, closed):
+        assert (await client.post("/internal/alerts/pubsub", json=message)).status_code == 204
+    async with sessions() as s:
+        incident = (await s.execute(select(Incident))).scalar_one()
+    assert incident.closed_signal_at == incident.opened_at == started
+
+
 async def test_close_before_open(
     client: httpx.AsyncClient, sessions: Sessions, clock: FakeClock
 ) -> None:
