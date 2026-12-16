@@ -189,8 +189,17 @@ def _previous_revision(history: RevisionHistory, newest: str) -> str | None:
         top = max(before, key=lambda t: t.percent)
         if top.revision != newest and top.percent > 0:
             return top.revision
-    others = [r for r in history.revisions if r.name != newest]
-    return max(others, key=lambda r: r.created_at).name if others else None
+    # No split from before the deploy (the live adapter only sees the current one). Only a
+    # revision older than the suspect can be the one it replaced: a newer one, such as a
+    # tag-only --no-traffic deploy, has never served production.
+    created = {r.name: r.created_at for r in history.revisions}
+    born = created.get(newest)
+    older = {n for n, at in created.items() if n != newest and (born is None or at < born)}
+    serving = [t for t in history.current_traffic if t.revision in older and t.percent > 0]
+    if serving:
+        # Still sharing traffic with the suspect: the one carrying the most of it.
+        return max(serving, key=lambda t: t.percent).revision
+    return max(older, key=lambda n: created[n]) if older else None
 
 
 def _gaps(series: list[RevisionSeries], windows: list[tuple[str, datetime, datetime]]) -> list[str]:
