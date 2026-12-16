@@ -117,3 +117,38 @@ resource "google_monitoring_alert_policy" "checkout_5xx" {
   }
   notification_channels = [google_monitoring_notification_channel.alerts.id]
 }
+
+# Alerts about the referee itself go to a person. Routing them through the Pub/Sub channel
+# above would hand them to the same intake that is failing.
+resource "google_monitoring_notification_channel" "oncall" {
+  count        = var.oncall_email == "" ? 0 : 1
+  display_name = "Rollback Referee on-call"
+  type         = "email"
+  labels = {
+    email_address = var.oncall_email
+  }
+}
+
+# An alert that dead-letters is an incident nobody investigates. Replay: see infra/README.md.
+resource "google_monitoring_alert_policy" "alerts_dead_lettered" {
+  display_name = "rollback referee: alerts dead-lettered"
+  combiner     = "OR"
+  conditions {
+    display_name = "messages held in rr-alerts-dlq-hold"
+    condition_threshold {
+      filter = join(" AND ", [
+        "resource.type = \"pubsub_subscription\"",
+        "resource.labels.subscription_id = \"${google_pubsub_subscription.alerts_dlq_hold.name}\"",
+        "metric.type = \"pubsub.googleapis.com/subscription/num_undelivered_messages\"",
+      ])
+      comparison      = "COMPARISON_GT"
+      threshold_value = 0
+      duration        = "60s"
+      aggregations {
+        alignment_period   = "60s"
+        per_series_aligner = "ALIGN_MAX"
+      }
+    }
+  }
+  notification_channels = google_monitoring_notification_channel.oncall[*].id
+}

@@ -259,3 +259,18 @@ run "a_budget_too_small_is_refused_at_plan_time" {
 
   expect_failures = [google_cloud_run_v2_service.app]
 }
+
+run "dead_lettered_alerts_page_a_human" {
+  # EC-OPS-032: an alert that dead-letters is an incident nobody investigates.
+  variables {
+    oncall_email = "oncall@example.com"
+  }
+  assert {
+    condition     = strcontains(google_monitoring_alert_policy.alerts_dead_lettered.conditions[0].condition_threshold[0].filter, "rr-alerts-dlq-hold") && google_monitoring_alert_policy.alerts_dead_lettered.conditions[0].condition_threshold[0].threshold_value == 0
+    error_message = "any message held in the dead-letter subscription raises an alert"
+  }
+  assert {
+    condition     = length(google_monitoring_alert_policy.alerts_dead_lettered.notification_channels) == 1 && google_monitoring_alert_policy.alerts_dead_lettered.notification_channels[0] == google_monitoring_notification_channel.oncall[0].id
+    error_message = "the dead-letter alert goes to the on-call email, not back into the referee's own intake"
+  }
+}

@@ -68,3 +68,9 @@ variable "probe_schedule" {
   description = "How often the business probe runs (it is what verification waits for)."
   default     = "* * * * *"
 }
+
+variable "oncall_email" {
+  type        = string
+  description = "Email for alerts about the referee itself (dead-lettered alerts); empty to skip the channel."
+  default     = ""
+}

@@ -8,7 +8,7 @@ apply as a bring-up, not a redeploy.
 |---|---|
 | `run.tf` | Cloud Run services `rr-api` (public, auth in the app), `rr-worker` and `rr-executor` (internal ingress, reachable from Cloud Tasks only), `rr-dashboard` (nginx serving the built UI and proxying `/v1` to `rr-api`, under a service account with no roles), the demo `checkout` and `payments-stub`, and the `rr-probe` job |
 | `iam.tf` | One service account per job. `sa-worker` can only read telemetry. `sa-executor` holds `run.developer` **on the checkout service only** (a resource-level binding), so it is the one identity that can change checkout's traffic. `sa-invoker` signs the OIDC tokens on every Google-originated call. |
-| `alerting.tf` | The `checkout_requests` log-based counter (labels `status_class`, `revision`), the "5xx ratio above 2% for 2 minutes" alert policy, and Monitoring -> Pub/Sub -> push subscription (OIDC) -> `/internal/alerts/pubsub`, with a dead-letter topic after 10 attempts |
+| `alerting.tf` | The `checkout_requests` log-based counter (labels `status_class`, `revision`), the "5xx ratio above 2% for 2 minutes" alert policy, and Monitoring -> Pub/Sub -> push subscription (OIDC) -> `/internal/alerts/pubsub`, with a dead-letter topic after 10 attempts. Any message held there raises an alert to `oncall_email` |
 | `jobs.tf` | The Cloud Tasks queue that wakes the worker and executor, and Cloud Scheduler for the sweep and the business probe (every minute) |
 | `services.tf` | APIs, Artifact Registry, and Secret Manager containers for `rr-database-url` and `rr-azure-openai-key` (values are added by hand, never through Terraform state) |
 | `github.tf` | Workload Identity Federation for GitHub Actions: only `main` of this repository can impersonate `sa-deployer`. No JSON key exists. |
@@ -66,7 +66,24 @@ Then set the GitHub repository variables `GCP_PROJECT_ID`, `GCP_WIF_PROVIDER` an
 `SUPABASE_JWKS_URL` from the Supabase project (the URL and anon key are public values that
 get compiled into the dashboard bundle). From then on `.github/workflows/deploy.yml`
 builds the images, runs the migrations as a Cloud Run job and applies Terraform after
-every green CI run on `main`.
+every green CI run on `main`. Set `ONCALL_EMAIL` too, or the dead-letter alert has no one to tell.
+
+## Replaying dead-lettered alerts
+
+An alert Pub/Sub couldn't deliver in 10 attempts is kept in `rr-alerts-dlq-hold` for 7
+days, and the "alerts dead-lettered" policy emails `oncall_email`. Fix the cause first
+(check `rr-api` logs for the push errors), then publish the held messages back to the
+alerts topic and acknowledge them. A republished message gets a new message ID, but
+intake keeps one incident per alert key, so replaying an open for an incident that is
+already live only records a duplicate open.
+
+```bash
+gcloud pubsub subscriptions pull rr-alerts-dlq-hold --limit=100 --format=json > dlq.json
+jq -r '.[].message.data' dlq.json | while read -r data; do
+  printf %s "$data" | base64 -d | gcloud pubsub topics publish rr-alerts --message=-
+done
+gcloud pubsub subscriptions ack rr-alerts-dlq-hold --ack-ids="$(jq -r '[.[].ackId] | join(",")' dlq.json)"
+```
 
 ## Known gaps
 

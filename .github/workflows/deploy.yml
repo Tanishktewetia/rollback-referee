@@ -74,4 +74,5 @@ jobs:
             -var="project_id=$PROJECT" -var="region=$REGION" -var="image_tag=$TAG" \
             -var="azure_openai_base_url=${{ vars.AZURE_OPENAI_BASE_URL }}" \
             -var="supabase_jwks_url=${{ vars.SUPABASE_JWKS_URL }}" \
-            -var="dashboard_origin=${{ vars.DASHBOARD_ORIGIN }}"
+            -var="dashboard_origin=${{ vars.DASHBOARD_ORIGIN }}" \
+            -var="oncall_email=${{ vars.ONCALL_EMAIL }}"
