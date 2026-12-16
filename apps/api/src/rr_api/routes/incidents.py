@@ -17,7 +17,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Header, HTTPException, Query, Response, status
 from pydantic import BaseModel, TypeAdapter
-from sqlalchemy import and_, bindparam, func, or_, select
+from sqlalchemy import and_, bindparam, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from rr_api.auth import OperatorRole, ViewerSession
@@ -418,13 +418,17 @@ async def rerun(
                 investigation_id=uuid.UUID(existing.payload["investigation_id"]),
                 attempt=int(existing.payload["attempt"]),
             )
+        # "Running" means an investigate job is still queued or running. An investigation
+        # row left pending by a dead-lettered or skipped job would otherwise block every
+        # rerun for good.
         running = (
             await s.execute(
                 select(func.count())
-                .select_from(Investigation)
+                .select_from(Job)
                 .where(
-                    Investigation.incident_id == incident_id,
-                    Investigation.status.in_(["pending", "running"]),
+                    Job.type == "investigate",
+                    Job.aggregate_id == incident_id,
+                    Job.status.in_(["pending", "running"]),
                 )
             )
         ).scalar_one()
@@ -435,6 +439,15 @@ async def rerun(
                 if running
                 else f"incident is {incident.state}; reruns start from ESCALATED",
             )
+        # Close out investigations no job will ever finish, so they stop reading as running.
+        await s.execute(
+            update(Investigation)
+            .where(
+                Investigation.incident_id == incident_id,
+                Investigation.status.in_(["pending", "running"]),
+            )
+            .values(status="failed")
+        )
         attempt = (
             await s.execute(
                 select(func.coalesce(func.max(Investigation.attempt), 0)).where(

@@ -287,6 +287,32 @@ async def test_rerun_needs_a_key_is_idempotent_and_runs(
     assert inv is not None and inv.status == "completed" and inv.started_at is not None
 
 
+@pytest.mark.parametrize("lost_as", ["failed", "done"])
+async def test_rerun_is_not_blocked_by_a_job_that_will_never_finish(
+    api: httpx.AsyncClient, deps: WorkerDeps, clock: FakeClock, lost_as: str
+) -> None:
+    """A rerun whose job dead-lettered ("failed") or was skipped because the alert closed
+    first ("done") left its investigation pending forever, and every later rerun got 409."""
+    from sqlalchemy import update
+
+    from rr_db.models import Job
+
+    inc = await investigate(deps, clock, "shared_dependency_01", "b")  # ESCALATED
+    h = auth(deps, clock)
+    url = f"/v1/incidents/{inc.id}/investigations"
+    first = await api.post(url, headers={**h, "Idempotency-Key": "k1"})
+    assert first.status_code == 202
+    async with transaction(deps.sessions) as s:
+        await s.execute(
+            update(Job).where(Job.dedup_key == f"rerun:{inc.id}:k1").values(status=lost_as)
+        )
+    second = await api.post(url, headers={**h, "Idempotency-Key": "k2"})
+    assert second.status_code == 202 and second.json()["attempt"] == 3
+    async with deps.sessions() as s:
+        stale = await s.get(Investigation, first.json()["investigation_id"])
+    assert stale is not None and stale.status == "failed"
+
+
 async def test_me_and_dev_session(
     api: httpx.AsyncClient, deps: WorkerDeps, clock: FakeClock
 ) -> None:
