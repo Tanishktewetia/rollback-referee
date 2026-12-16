@@ -47,8 +47,10 @@ These need a real project. Each one is a staging gate, not a guess:
   telemetry ([lab README](../sim/README.md#what-the-lab-found)).
 - The lab's throughput numbers come from one shared laptop. They show the relative
   effect of changes, not production capacity.
-- About 255 draft edge-case leads came out of an automated review. The ones confirmed so
-  far are fixed with failing-first tests. The rest are unverified.
+- An automated review produced 255 edge-case leads; [the register](edge-cases.md) tracks
+  each one. Every critical and high lead is fixed, holds or is a documented limit, except
+  EC-POL-019 (a 5xx point that arrives late reads as zero errors). 64 medium and low leads
+  are open and 22 are unchecked.
 
 ## Path to production
 

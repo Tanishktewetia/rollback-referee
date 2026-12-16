@@ -366,8 +366,9 @@ def upgrade() -> None:
     )
 
     # Evidence and audit rows are insert-only. The trigger holds even for a role that
-    # was granted UPDATE by mistake; production also grants the app role only
-    # INSERT and SELECT on audit_events (see infra/sql/grants.sql).
+    # was granted UPDATE by mistake. It does not stop the table owner from truncating
+    # the table or disabling the trigger; a separate app role is a known gap (see
+    # "Known gaps" in infra/README.md).
     op.execute(
         """
         CREATE FUNCTION rr_reject_mutation() RETURNS trigger AS $$

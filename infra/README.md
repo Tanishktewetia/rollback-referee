@@ -96,7 +96,15 @@ gcloud pubsub subscriptions ack rr-alerts-dlq-hold --ack-ids="$(jq -r '[.[].ackI
   effectively controls the project's IAM. For production, split it: CI runs `terraform plan`
   only, and a person applies IAM changes, or IAM lives in a separate bootstrap configuration
   applied by hand.
-
+- The API, worker, executor and the `rr-migrate` job all use the one `rr-database-url`,
+  so the app connects as the role that owns every table. The insert-only rule on
+  `audit_events` and `evidence` is enforced by row triggers, which stop UPDATE and DELETE
+  from any role, but the owner can still `TRUNCATE` those tables or disable the triggers.
+  For production, give migrations their own owner role and secret, and connect the app as
+  a role with SELECT, INSERT and UPDATE on the working tables, SELECT and INSERT only on
+  `audit_events` and `evidence`, and USAGE on their sequences (`audit_event_seq`). Run the
+  whole test suite as that role before switching, so a missing grant shows up in CI and
+  not on the first incident.
 - The checkout service's revisions and traffic are owned by deploys and by the executor,
   so Terraform creates it once and ignores later changes to its template and traffic.
 - `rr-api`, `rr-dashboard` and the demo services allow unauthenticated invocations at the network level:
