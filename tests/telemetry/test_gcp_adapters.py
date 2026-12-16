@@ -475,3 +475,33 @@ async def test_gcp_telemetry_delegates() -> None:
     tel = GcpTelemetry(metrics=GcpMetrics(client))
     series = await tel.request_series(SVC, T0, M2)
     assert series[0].points[0].requests == 3
+
+
+# EC-EXE-010: the executor only has defined paths for the port's own errors. A raw
+# transport or decoding error must arrive as one of them, never as itself.
+@pytest.mark.parametrize(
+    "raised", [OSError(113, "No route to host"), ValueError("bad payload"), KeyError("traffic")]
+)
+async def test_raw_errors_on_reads_become_run_admin_errors(raised: Exception) -> None:
+    gcp, services, _ = admin()
+    services.get_service = AsyncMock(side_effect=raised)
+    services.get_operation = AsyncMock(side_effect=raised)
+    with pytest.raises(RunAdminError):
+        await gcp.get_service(SVC)
+    with pytest.raises(RunAdminError):
+        await gcp.get_operation("op1")
+
+
+@pytest.mark.parametrize("raised", [OSError(113, "No route to host"), ValueError("bad response")])
+async def test_raw_errors_on_the_write_mean_effect_unknown(raised: Exception) -> None:
+    gcp, services, _ = admin()
+    services.update_service = AsyncMock(side_effect=raised)
+    with pytest.raises(RunAdminTimeout):
+        await gcp.update_traffic(SVC, [TrafficTarget(revision="a", percent=100)], "etag-1")
+
+
+async def test_a_malformed_write_response_means_effect_unknown() -> None:
+    gcp, services, _ = admin()
+    services.update_service = AsyncMock(return_value=object())  # no .operation
+    with pytest.raises(RunAdminTimeout):
+        await gcp.update_traffic(SVC, [TrafficTarget(revision="a", percent=100)], "etag-1")

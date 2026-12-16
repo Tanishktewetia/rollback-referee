@@ -127,7 +127,10 @@ class SimRunAdmin:
 
     async def get_service(self, service: ServiceRef) -> ServiceSnapshot:
         resp = await self._call("get_service", "GET", f"/v2/admin/{_path(service)}")
-        return ServiceSnapshot.model_validate(resp.json())
+        try:
+            return ServiceSnapshot.model_validate(resp.json())
+        except ValueError as exc:  # not JSON, or not a service (ValidationError)
+            raise RunAdminError(f"get_service: unreadable response ({type(exc).__name__})") from exc
 
     async def update_traffic(
         self, service: ServiceRef, traffic: list[TrafficTarget], etag: str
@@ -145,7 +148,12 @@ class SimRunAdmin:
 
     async def get_operation(self, name: str) -> Operation:
         resp = await self._call("get_operation", "GET", f"/v2/{name}")
-        return _operation(resp.json())
+        try:
+            return _operation(resp.json())
+        except (ValueError, KeyError, TypeError) as exc:
+            raise RunAdminError(
+                f"get_operation: unreadable response ({type(exc).__name__})"
+            ) from exc
 
     async def wait_operation(self, name: str, timeout_s: float) -> Operation:
         deadline = time.monotonic() + timeout_s

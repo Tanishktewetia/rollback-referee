@@ -49,6 +49,9 @@ from rr_telemetry.monitoring import telemetry_error, to_utc
 _ALLOCATION = run_v2.TrafficTargetAllocationType
 _ETAG_ERRORS = (gexc.Aborted, gexc.FailedPrecondition, gexc.Conflict, gexc.PreconditionFailed)
 _TIMEOUT_ERRORS = (gexc.DeadlineExceeded, gexc.ServiceUnavailable, gexc.RetryError, TimeoutError)
+# What a transport or a malformed response raises outside google.api_core's own errors: a
+# socket error, an undecodable or unexpected payload. The port allows only its own errors.
+_RAW_ERRORS = (OSError, ValueError, TypeError, KeyError, AttributeError)
 
 
 def service_name(service: ServiceRef) -> str:
@@ -157,17 +160,19 @@ class GcpRunAdmin:
     async def get_service(self, service: ServiceRef) -> ServiceSnapshot:
         try:
             svc, revisions = await self._fetch(service)
+            return ServiceSnapshot(
+                name=short_name(svc.name),
+                etag=svc.etag,
+                generation=int(svc.generation),
+                traffic=current_traffic(svc),
+                revisions=revisions,
+            )
         except _TIMEOUT_ERRORS as exc:
             raise RunAdminTimeout("get_service timed out") from exc
         except (gexc.GoogleAPIError, auth_exc.GoogleAuthError) as exc:
             raise RunAdminError(str(telemetry_error("get_service failed", exc))) from exc
-        return ServiceSnapshot(
-            name=short_name(svc.name),
-            etag=svc.etag,
-            generation=int(svc.generation),
-            traffic=current_traffic(svc),
-            revisions=revisions,
-        )
+        except _RAW_ERRORS as exc:
+            raise RunAdminError(f"get_service failed: {type(exc).__name__}") from exc
 
     # ----------------------------------------------------------------- writes
 
@@ -197,6 +202,7 @@ class GcpRunAdmin:
                 ),
                 self._timeout_s,
             )
+            return Operation(name=str(lro.operation.name), done=False)
         except EtagMismatch:
             raise
         except _ETAG_ERRORS as exc:
@@ -206,7 +212,9 @@ class GcpRunAdmin:
             raise RunAdminTimeout(f"update_traffic: {type(exc).__name__}; effect unknown") from exc
         except (gexc.GoogleAPIError, auth_exc.GoogleAuthError) as exc:
             raise RunAdminError(str(telemetry_error("update_traffic failed", exc))) from exc
-        return Operation(name=str(lro.operation.name), done=False)
+        except _RAW_ERRORS as exc:
+            # The request may have been sent; only a reconcile can tell.
+            raise RunAdminTimeout(f"update_traffic: {type(exc).__name__}; effect unknown") from exc
 
     async def get_operation(self, name: str) -> Operation:
         try:
@@ -217,10 +225,17 @@ class GcpRunAdmin:
             raise RunAdminTimeout("get_operation timed out") from exc
         except (gexc.GoogleAPIError, auth_exc.GoogleAuthError) as exc:
             raise RunAdminError(str(telemetry_error("get_operation failed", exc))) from exc
-        error: str | None = None
-        if op.error.code or op.error.message:
-            error = op.error.message or f"operation failed with code {op.error.code}"
-        return Operation(name=op.name or name, done=bool(op.done), error=error)
+        except _RAW_ERRORS as exc:
+            raise RunAdminError(f"get_operation failed: {type(exc).__name__}") from exc
+        try:
+            error: str | None = None
+            if op.error.code or op.error.message:
+                error = op.error.message or f"operation failed with code {op.error.code}"
+            return Operation(name=op.name or name, done=bool(op.done), error=error)
+        except _RAW_ERRORS as exc:
+            raise RunAdminError(
+                f"get_operation: unreadable operation ({type(exc).__name__})"
+            ) from exc
 
     async def wait_operation(self, name: str, timeout_s: float) -> Operation:
         deadline = time.monotonic() + timeout_s
