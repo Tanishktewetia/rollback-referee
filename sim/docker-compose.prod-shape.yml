@@ -1,0 +1,40 @@
+# Production-shaped limits for the simulation lab. Layer it on the lab:
+#
+#   docker compose -f sim/docker-compose.yml -f sim/docker-compose.prod-shape.yml up -d --wait
+#
+# Without it the lab runs uncapped on a laptop, which flatters every number. With it:
+# - api, worker and executor each run at Cloud Run's ceiling from infra/run.tf:
+#   3 instances, 1 vCPU and 512 MiB apiece
+# - Postgres is capped like a small hosted instance: 2 vCPU, 1 GiB, and 60 connections,
+#   the direct-connection limit of the smallest Supabase compute tier
+# - clients reach the referee the way the internet does: only through the edge load
+#   balancer, on a separate `internet` network that has no route to anything else
+name: rr-sim
+
+x-cloud-run: &cloud-run
+  deploy:
+    replicas: 3
+    resources:
+      limits: { cpus: "1", memory: 512M }
+
+services:
+  postgres:
+    command: ["postgres", "-c", "max_connections=60"]
+    deploy:
+      resources:
+        limits: { cpus: "2", memory: 1G }
+
+  api:
+    <<: *cloud-run
+    environment:
+      # Compare with SIM_READ_LIMITS=false using the same replica and CPU limits.
+      DASHBOARD_SNAPSHOT_CACHE: ${DASHBOARD_SNAPSHOT_CACHE:-true}
+      SIM_READ_LIMITS: ${SIM_READ_LIMITS:-true}
+  worker: *cloud-run
+  executor: *cloud-run
+
+  edge:
+    networks: [default, internet]
+
+networks:
+  internet: {}

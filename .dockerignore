@@ -8,6 +8,7 @@
 .env.*
 !.env.example
 private
+sim/k6/out
 *Build Plan*.pdf
 apps/dashboard/node_modules
 apps/dashboard/dist
