@@ -61,6 +61,7 @@ log = logging.getLogger("rr_sim.cloud")
 PROBE_INTERVAL_S = float(os.environ.get("SIM_PROBE_INTERVAL_S", "20"))
 ALERT_INTERVAL_S = float(os.environ.get("SIM_ALERT_INTERVAL_S", "10"))
 # Metrics become readable this long after a minute closes (Cloud Monitoring: up to ~3 min).
+RUN_TOKEN = secrets.token_hex(3)  # makes alert incident IDs unique across restarts
 INGEST_DELAY = timedelta(seconds=float(os.environ.get("SIM_INGEST_DELAY_S", "45")))
 ALERT_RATIO = 0.02
 ALERT_CLEAR_RATIO = 0.01
@@ -384,7 +385,9 @@ class Region:
             rates = [ratio(t) for t in recent[:2]]
             if all(r is not None and r > ALERT_RATIO for r in rates):
                 a.counter += 1
-                a.open_incident = f"0.{svc.project}-{a.counter}"
+                # Cloud Monitoring incident IDs are globally unique. A per-process token
+                # keeps them unique when the simulator restarts against the same database.
+                a.open_incident = f"0.{svc.project}-{RUN_TOKEN}-{a.counter}"
                 a.opened_at = now
                 self._notify(svc, "open", now)
         else:

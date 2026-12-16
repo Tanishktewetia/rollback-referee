@@ -109,3 +109,17 @@ def test_full_rollout_either_way_but_a_proposal_must_recover() -> None:
     )
     score(s, rolled_back)
     assert rolled_back.passed
+
+
+def test_a_rerun_ignores_incidents_from_earlier_runs() -> None:
+    from rr_sim.director.run import IncidentIndex
+
+    index = IncidentIndex(api=None)  # type: ignore[arg-type]
+    index.project_of = {"old": "sim-bad-config", "new": "sim-bad-config", "x": "sim-other"}
+    index.summaries = {
+        "old": {"opened_at": "2026-12-16T06:55:00Z"},
+        "new": {"opened_at": "2026-12-16T07:42:00Z"},
+        "x": {"opened_at": "2026-12-16T07:40:00Z"},
+    }
+    assert index.for_project("sim-bad-config") == ["old", "new"]
+    assert index.for_project("sim-bad-config", frozenset({"old"})) == ["new"]

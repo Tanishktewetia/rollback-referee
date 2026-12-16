@@ -77,6 +77,7 @@ class IncidentIndex:
         self.api = api
         self.project_of: dict[str, str] = {}
         self.summaries: dict[str, dict[str, Any]] = {}
+        self.ready = asyncio.Event()  # set after the first complete pass
 
     async def loop(self) -> None:
         while True:
@@ -86,13 +87,14 @@ class IncidentIndex:
                     if item["id"] not in self.project_of:
                         detail = await self.api.detail(item["id"])
                         self.project_of[item["id"]] = detail["service"]["project"]
+                self.ready.set()
             except Exception as exc:  # the API may be mid-restart under chaos
                 print(f"index: {type(exc).__name__}: {exc}", flush=True)
             await asyncio.sleep(3)
 
-    def for_project(self, project: str) -> list[str]:
+    def for_project(self, project: str, exclude: frozenset[str] = frozenset()) -> list[str]:
         return sorted(
-            (i for i, p in self.project_of.items() if p == project),
+            (i for i, p in self.project_of.items() if p == project and i not in exclude),
             key=lambda i: self.summaries[i]["opened_at"],
         )
 
@@ -111,6 +113,8 @@ class Ctx:
         self.api = api
         self.second = second_operator
         self.cloud = cloud
+        # A re-run against the same database must not adopt an earlier run's incident.
+        self.preexisting = frozenset(index.for_project(s.project))
         self.index = index
         self.baseline_commit = baseline_commit
         self.obs = Obs(scenario=s.id, title=s.title, project=s.project)
@@ -173,7 +177,7 @@ class Ctx:
 
         if not s.expect.incident:
             await asyncio.sleep(s.watch_minutes * 60)
-            o.incident_ids = self.index.for_project(s.project)
+            o.incident_ids = self.index.for_project(s.project, self.preexisting)
             self.note(f"watched {s.watch_minutes:g} min: {len(o.incident_ids)} incident(s)")
             return
 
@@ -238,7 +242,7 @@ class Ctx:
         o.action = final.get("action")
         runs = final.get("verification") or []
         o.verification_outcome = runs[-1].get("outcome") if runs else None
-        o.incident_ids = self.index.for_project(s.project)
+        o.incident_ids = self.index.for_project(s.project, self.preexisting)
         self.note(
             f"settled: {o.final_state}; action {(o.action or {}).get('state')}; "
             f"verification {o.verification_outcome}; reason {o.escalation_reason}"
@@ -247,7 +251,7 @@ class Ctx:
     async def _wait_incident(self, timeout_s: float) -> str | None:
         deadline = time.monotonic() + timeout_s
         while time.monotonic() < deadline:
-            ids = self.index.for_project(self.s.project)
+            ids = self.index.for_project(self.s.project, self.preexisting)
             if ids:
                 return ids[0]
             await asyncio.sleep(3)
@@ -400,18 +404,22 @@ async def late_check(api: RefereeClient, cloud: CloudClient, o: Obs) -> None:
 # ---------------------------------------------------------------- invariants
 
 
-async def invariants(database_url: str) -> list[Check]:
+async def invariants(database_url: str, since: datetime) -> list[Check]:
+    """Database invariants over what this run created (rows since it started).
+
+    Scoped by time so a re-run against the same database is judged on its own data.
+    """
     engine = make_engine(database_url)
     out: list[Check] = []
     queries = {
         "one_incident_per_alert": (
             "SELECT count(*) FROM (SELECT service_id, provider_incident_key FROM incidents "
-            "GROUP BY 1, 2 HAVING count(*) > 1) d",
+            "WHERE created_at >= :since GROUP BY 1, 2 HAVING count(*) > 1) d",
             "alert keys with more than one incident",
         ),
         "one_decision_per_action": (
-            "SELECT count(*) FROM (SELECT action_id FROM decisions GROUP BY 1 "
-            "HAVING count(*) > 1) d",
+            "SELECT count(*) FROM (SELECT action_id FROM decisions WHERE decided_at >= :since "
+            "GROUP BY 1 HAVING count(*) > 1) d",
             "actions with more than one decision",
         ),
         "one_live_action_per_service": (
@@ -425,17 +433,21 @@ async def invariants(database_url: str) -> list[Check]:
             "AND next_run_at < now() - interval '3 minutes'",
             "jobs overdue by more than 3 minutes",
         ),
-        "no_failed_jobs": ("SELECT count(*) FROM jobs WHERE status = 'failed'", "failed jobs"),
+        "no_failed_jobs": (
+            "SELECT count(*) FROM jobs WHERE status = 'failed' AND created_at >= :since",
+            "failed jobs",
+        ),
         "no_duplicate_alert_events": (
-            "SELECT count(*) FROM (SELECT message_id FROM alert_events GROUP BY 1 "
-            "HAVING count(*) > 1) d",
+            "SELECT count(*) FROM (SELECT message_id FROM alert_events "
+            "WHERE received_at >= :since GROUP BY 1 HAVING count(*) > 1) d",
             "Pub/Sub message IDs stored twice",
         ),
     }
     try:
         async with transaction(make_sessionmaker(engine)) as s:
             for name, (sql, what) in queries.items():
-                n = int((await s.execute(text(sql))).scalar_one())
+                params = {"since": since} if ":since" in sql else {}
+                n = int((await s.execute(text(sql), params)).scalar_one())
                 out.append(Check(name, n == 0, f"{n} {what}"))
     finally:
         await engine.dispose()
@@ -533,6 +545,7 @@ async def run(
 
     index = IncidentIndex(api)
     index_task = asyncio.create_task(index.loop())
+    await asyncio.wait_for(index.ready.wait(), timeout=120)
     chaos_log: list[str] = []
     chaos_task = asyncio.create_task(chaos(chaos_log)) if with_chaos else None
 
@@ -547,7 +560,7 @@ async def run(
     for s, o in zip(scenarios, results, strict=True):
         score(s, o)
         await late_check(api, cloud, o)
-    inv = await invariants(database_url)
+    inv = await invariants(database_url, started_at)
 
     finished_at = datetime.now(UTC)
     payload = {
