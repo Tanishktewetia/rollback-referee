@@ -14,6 +14,7 @@ from sqlalchemy.exc import InterfaceError, OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeout
 from starlette.types import ASGIApp, Receive, Scope, Send
 
+from rr_api.read_cache import ReadCache
 from rr_api.routes import actions, incidents, internal, session
 from rr_api.sweep import sweep
 from rr_common.logging import configure_logging, get_logger
@@ -106,9 +107,17 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None) -> 
             settings.database_url,
             settings.db_pool_size,
             pool_timeout=8.0 if limit_reads else 30.0,
+            # Reserve the two lookup connections within the old ceiling.
+            max_overflow=8 if settings.dashboard_snapshot_cache else 10,
         )
         app.state.engine = engine
         app.state.sessions = make_sessionmaker(engine)
+        cache = app.state.read_cache
+        if cache is not None:
+            cache.open(settings.database_url)
+            app.state.read_sessions = make_sessionmaker(
+                engine.execution_options(isolation_level="REPEATABLE READ")
+            )
         task = None
         if settings.app_env == "local" and settings.job_dispatch == "poll":
             task = asyncio.create_task(_local_sweeper(app))
@@ -119,10 +128,13 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None) -> 
                 task.cancel()
                 with suppress(asyncio.CancelledError):
                     await task
+            if cache is not None:
+                await cache.close()
             await engine.dispose()
 
     configure_logging("api", settings.log_level, json_logs=settings.app_env != "test")
     app = FastAPI(title="Rollback Referee API", version="0.1.0", lifespan=lifespan)
+    app.state.read_cache = ReadCache() if settings.dashboard_snapshot_cache else None
     app.state.settings = settings
     app.state.clock = clock or SystemClock()
     if limit_reads:

@@ -17,11 +17,12 @@ from functools import lru_cache
 from typing import Annotated, Literal
 
 import jwt
-from fastapi import Depends, Header, HTTPException, status
-from sqlalchemy import bindparam, select
+from fastapi import Depends, Header, HTTPException, Request, status
+from sqlalchemy import String, bindparam, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from rr_api.deps import SessionsDep, SettingsDep
+from rr_api.read_cache import ReadCache
 from rr_common.settings import Settings
 from rr_db.models import Operator
 
@@ -85,6 +86,7 @@ def verify_token(settings: Settings, token: str) -> dict[str, object]:
 
 
 _OPERATOR = select(Operator.email, Operator.role).where(Operator.subject == bindparam("subject"))
+_SNAPSHOT_OPERATOR = _OPERATOR.add_columns(func.pg_current_snapshot().cast(String))
 Authorization = Annotated[str | None, Header()]
 
 
@@ -92,6 +94,7 @@ async def _principal(
     settings: Settings,
     session: AsyncSession,
     authorization: str | None,
+    cache: ReadCache | None = None,
 ) -> Principal:
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(
@@ -101,7 +104,21 @@ async def _principal(
         )
     claims = verify_token(settings, authorization.split(" ", 1)[1].strip())
     subject = str(claims["sub"])
-    op = (await session.execute(_OPERATOR, {"subject": subject})).one_or_none()
+    if cache is None:
+        op = (await session.execute(_OPERATOR, {"subject": subject})).one_or_none()
+    else:
+        if cache.lookup is not None:
+            async with cache.lookup.connect() as conn:
+                row = (await conn.execute(_SNAPSHOT_OPERATOR, {"subject": subject})).one_or_none()
+        else:
+            row = (await session.execute(_SNAPSHOT_OPERATOR, {"subject": subject})).one_or_none()
+        if row is None:
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "not a registered operator")
+        if len(row[2]) <= 1024:
+            session.info.update(read_cache=cache, snapshot=row[2])
+        return Principal(
+            subject=subject, email=row.email or str(claims.get("email", "")), role=row.role
+        )
     if op is None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "not a registered operator")
     return Principal(subject=subject, email=op.email or str(claims.get("email", "")), role=op.role)
@@ -122,11 +139,18 @@ async def current_principal(
 
 
 async def viewer_session(
-    settings: SettingsDep, sessions: SessionsDep, authorization: Authorization = None
+    request: Request,
+    settings: SettingsDep,
+    sessions: SessionsDep,
+    authorization: Authorization = None,
 ) -> AsyncIterator[AsyncSession]:
     """Use the role lookup's checkout for this read. Verify access on every request."""
-    async with sessions() as session:
-        _check_role(await _principal(settings, session, authorization), "viewer")
+    read_sessions = getattr(request.app.state, "read_sessions", sessions)
+    async with read_sessions() as session:
+        _check_role(
+            await _principal(settings, session, authorization, request.app.state.read_cache),
+            "viewer",
+        )
         yield session
 
 

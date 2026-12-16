@@ -16,12 +16,13 @@ from datetime import datetime
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Header, HTTPException, Query, Response, status
-from pydantic import BaseModel
+from pydantic import BaseModel, TypeAdapter
 from sqlalchemy import and_, bindparam, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from rr_api.auth import OperatorRole, ViewerSession
 from rr_api.deps import ClockDep, SessionsDep
+from rr_api.read_cache import ViewerRead
 from rr_api.report import render_markdown
 from rr_db import jobs
 from rr_db.engine import transaction
@@ -177,7 +178,10 @@ async def list_incidents(
     severity: str | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
     cursor: str | None = None,
-) -> IncidentPage:
+) -> IncidentPage | Response:
+    read = ViewerRead(s, "page", limit, tuple(state or []), service, severity, cursor)
+    if cached := read.hit():
+        return cached
     q = _PAGE
     if state:
         q = q.where(Incident.state.in_(state))
@@ -192,6 +196,8 @@ async def list_incidents(
     items = [IncidentSummary.model_validate(row) for row in rows[:limit]]
     nxt = _encode_cursor(items[-1].opened_at, items[-1].id) if len(rows) > limit else None
     page = IncidentPage(items=items, next_cursor=nxt)
+    if read.cache is not None:
+        return await read.store(page.model_dump_json().encode())
     return page
 
 
@@ -301,14 +307,26 @@ def _run(r: VerificationRun) -> dict[str, Any]:
     }
 
 
+_DETAIL_JSON = TypeAdapter(dict[str, Any])
+_TIMELINE_JSON = TypeAdapter(list[dict[str, Any]])
+
+
 @router.get("/incidents/{incident_id}", response_model=dict[str, Any])
-async def get_incident(incident_id: uuid.UUID, s: ViewerSession) -> dict[str, Any]:
+async def get_incident(incident_id: uuid.UUID, s: ViewerSession) -> dict[str, Any] | Response:
+    read = ViewerRead(s, "detail", incident_id)
+    if cached := read.hit():
+        return cached
     detail = await incident_detail(s, incident_id)
+    if read.cache is not None:
+        return await read.store(_DETAIL_JSON.dump_json(detail))
     return detail
 
 
 @router.get("/incidents/{incident_id}/timeline", response_model=list[dict[str, Any]])
-async def timeline(incident_id: uuid.UUID, s: ViewerSession) -> list[dict[str, Any]]:
+async def timeline(incident_id: uuid.UUID, s: ViewerSession) -> list[dict[str, Any]] | Response:
+    read = ViewerRead(s, "timeline", incident_id)
+    if cached := read.hit():
+        return cached
     events = (await s.execute(_TIMELINE, {"incident_id": incident_id})).all()
     if not events:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "incident not found")
@@ -325,6 +343,8 @@ async def timeline(incident_id: uuid.UUID, s: ViewerSession) -> list[dict[str, A
         }
         for e in events
     ]
+    if read.cache is not None:
+        return await read.store(_TIMELINE_JSON.dump_json(result))
     return result
 
 

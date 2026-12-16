@@ -551,3 +551,65 @@ async def test_lab_read_limit_respects_reusable_pool(
     app = create_app(settings)
     middleware = next(m for m in app.user_middleware if m.cls is DashboardReadLimit)
     assert middleware.kwargs["limit"] == slots
+
+
+async def test_snapshot_cache_rechecks_role_and_invalidates_across_replicas(
+    deps: WorkerDeps, clock: FakeClock, api: httpx.AsyncClient
+) -> None:
+    from sqlalchemy import delete, event
+
+    settings = deps.settings.model_copy(update={"dashboard_snapshot_cache": True})
+    app = create_app(settings, clock=clock)
+    inc = await investigate(deps, clock, "revision_regression_01", "a")
+    a = await proposal(deps, inc)
+    h = auth(deps, clock, "view-1")
+    url = f"/v1/incidents/{inc.id}"
+    paths = ["/v1/incidents", url, url + "/timeline"]
+    statements: list[str] = []
+
+    def record(conn: Any, cursor: Any, statement: str, *args: Any) -> None:
+        statements.append(statement)
+
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as cached,
+    ):
+        for engine in (app.state.engine, app.state.read_cache.lookup):
+            event.listen(engine.sync_engine, "before_cursor_execute", record)
+        for path in paths:
+            first = await cached.get(path, headers=h)
+            assert first.status_code == 200
+            assert first.content == (await api.get(path, headers=h)).content
+            statements.clear()
+            assert (await cached.get(path, headers=h)).content == first.content
+            assert len(statements) == 1 and "operators" in statements[0]
+
+        # A write through another app must invalidate the whole representation.
+        assert (await cached.get(paths[0] + "?state=ESCALATED", headers=h)).json()["items"] == []
+        response = await api.post(
+            f"/v1/actions/{a.id}/decision", json=body(a, "reject"), headers=auth(deps, clock)
+        )
+        assert response.status_code == 200
+        for path in paths:
+            assert (await cached.get(path, headers=h)).content == (
+                await api.get(path, headers=h)
+            ).content
+
+        async with transaction(deps.sessions) as s:
+            await s.execute(delete(Operator).where(Operator.subject == "view-1"))
+        for path in paths:
+            assert (await cached.get(path, headers=h)).status_code == 403
+
+
+def test_snapshot_cache_is_bounded_and_expires(monkeypatch: pytest.MonkeyPatch) -> None:
+    from rr_api import read_cache
+
+    monkeypatch.setattr(read_cache, "monotonic", lambda: 0.0)
+    cache = read_cache.ReadCache()
+    for i in range(257):
+        cache.put((i,), b"body")
+    assert cache.get((0,)) is None and cache.get((1,)) == b"body"
+    cache.put(("large",), b"x" * 65537)
+    assert cache.get(("large",)) is None
+    monkeypatch.setattr(read_cache, "monotonic", lambda: 6.0)
+    assert cache.get((1,)) is None
