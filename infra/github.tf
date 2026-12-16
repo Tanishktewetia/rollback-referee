@@ -45,7 +45,6 @@ resource "google_project_iam_member" "deployer" {
     "roles/monitoring.editor",
     "roles/secretmanager.admin",
     "roles/iam.serviceAccountAdmin",
-    "roles/iam.serviceAccountUser",
     "roles/iam.workloadIdentityPoolAdmin",
     "roles/resourcemanager.projectIamAdmin",
     "roles/serviceusage.serviceUsageAdmin",
@@ -54,4 +53,23 @@ resource "google_project_iam_member" "deployer" {
   project = var.project_id
   role    = each.value
   member  = "serviceAccount:${google_service_account.deployer.email}"
+}
+
+# Deploying a Cloud Run service, job, Scheduler job or Pub/Sub push subscription needs
+# actAs on the identity it runs or signs as. Granted per account rather than project-wide,
+# which would let the deployer impersonate any service account in the project, including
+# ones created later (Trivy GCP-0011).
+resource "google_service_account_iam_member" "deployer_acts_as" {
+  for_each = {
+    api       = google_service_account.api.name
+    worker    = google_service_account.worker.name
+    executor  = google_service_account.executor.name
+    invoker   = google_service_account.invoker.name
+    dashboard = google_service_account.dashboard.name
+    checkout  = google_service_account.checkout.name
+    probe     = google_service_account.probe.name
+  }
+  service_account_id = each.value
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${google_service_account.deployer.email}"
 }

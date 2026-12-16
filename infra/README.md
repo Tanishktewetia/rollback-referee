@@ -14,6 +14,40 @@ apply as a bring-up, not a redeploy.
 | `github.tf` | Workload Identity Federation for GitHub Actions: only `main` of this repository can impersonate `sa-deployer`. No JSON key exists. |
 | `budget.tf` | A billing budget alert (default $25/month) when `billing_account` is set |
 
+## Testing without a cloud account
+
+Nothing here has been applied, because applying creates billable resources in a real
+project and needs that project's credentials. What runs instead, locally and in CI:
+
+```bash
+cd infra
+terraform init -backend=false && terraform validate
+terraform test                       # tests/staging.tftest.hcl, mocked Google provider
+docker run --rm -v "$PWD":/w:ro aquasec/trivy:0.77.0 config --severity MEDIUM,HIGH,CRITICAL /w
+```
+
+`terraform test` plans and "applies" every resource against a mocked provider, with no
+credentials and no network calls to Google. Its 12 runs pin the security boundary:
+
+- only the executor can change checkout's traffic, and only on that one service
+- the worker gets read roles only
+- the worker and executor take internal traffic only
+- exactly four services are public
+- each secret reaches only its readers
+- every service runs with `APP_ENV=staging` and OIDC on internal routes
+- alerts are pushed with OIDC and dead-lettered
+- deploys come only from `main` of this repository
+- the deployer acts only as the runtime identities it deploys
+- the budget alert exists
+
+A mutated copy (a write role added to the worker, the executor opened to the internet)
+fails 3 of those runs, so the assertions are not vacuous. A mocked provider can't prove
+that Google accepts the configuration; only the first apply can.
+
+Trivy reports no misconfigurations at any severity. Its one finding,
+project-wide `iam.serviceAccountUser` on the deployer, was fixed by granting it per
+service account.
+
 ## Bring-up
 
 ```bash
@@ -35,6 +69,12 @@ builds the images, runs the migrations as a Cloud Run job and applies Terraform 
 every green CI run on `main`.
 
 ## Known gaps
+
+- The deployer holds `resourcemanager.projectIamAdmin` so that `terraform apply` from CI can
+  manage the IAM bindings above. That role can grant any role, so whoever can push to `main`
+  effectively controls the project's IAM. For production, split it: CI runs `terraform plan`
+  only, and a person applies IAM changes, or IAM lives in a separate bootstrap configuration
+  applied by hand.
 
 - The checkout service's revisions and traffic are owned by deploys and by the executor,
   so Terraform creates it once and ignores later changes to its template and traffic.

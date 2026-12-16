@@ -172,3 +172,8 @@ jobs:
       - run: terraform fmt -check -recursive
       - run: terraform init -backend=false -input=false
       - run: terraform validate
+      # Mocked Google provider: plans and "applies" everything in memory, no credentials.
+      - name: Terraform tests (IAM boundary, ingress, secrets, budget)
+        run: terraform test
+      - name: Misconfiguration scan
+        run: docker run --rm -v "$PWD":/w:ro aquasec/trivy:0.77.0 config --exit-code 1 --severity MEDIUM,HIGH,CRITICAL /w

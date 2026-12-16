@@ -1,0 +1,216 @@
+# `terraform test` against a mocked Google provider: every resource in this directory is
+# planned and "applied" in memory, with no credentials and no cloud calls. The assertions
+# pin the security boundary the design depends on, so a later edit can't widen it silently.
+# Run: terraform init -backend=false && terraform test   (see infra/README.md)
+
+mock_provider "google" {
+  mock_data "google_project" {
+    defaults = { number = "123456789012" }
+  }
+}
+
+# Each service account gets a distinct, well-formed identity, so "only X may ..." asserts mean something.
+override_resource {
+  target = google_service_account.api
+  values = {
+    email = "sa-api@rr-staging-test.iam.gserviceaccount.com"
+    name  = "projects/rr-staging-test/serviceAccounts/sa-api@rr-staging-test.iam.gserviceaccount.com"
+  }
+}
+
+override_resource {
+  target = google_service_account.worker
+  values = {
+    email = "sa-worker@rr-staging-test.iam.gserviceaccount.com"
+    name  = "projects/rr-staging-test/serviceAccounts/sa-worker@rr-staging-test.iam.gserviceaccount.com"
+  }
+}
+
+override_resource {
+  target = google_service_account.executor
+  values = {
+    email = "sa-executor@rr-staging-test.iam.gserviceaccount.com"
+    name  = "projects/rr-staging-test/serviceAccounts/sa-executor@rr-staging-test.iam.gserviceaccount.com"
+  }
+}
+
+override_resource {
+  target = google_service_account.invoker
+  values = {
+    email = "sa-invoker@rr-staging-test.iam.gserviceaccount.com"
+    name  = "projects/rr-staging-test/serviceAccounts/sa-invoker@rr-staging-test.iam.gserviceaccount.com"
+  }
+}
+
+override_resource {
+  target = google_service_account.dashboard
+  values = {
+    email = "sa-dashboard@rr-staging-test.iam.gserviceaccount.com"
+    name  = "projects/rr-staging-test/serviceAccounts/sa-dashboard@rr-staging-test.iam.gserviceaccount.com"
+  }
+}
+
+override_resource {
+  target = google_service_account.checkout
+  values = {
+    email = "sa-checkout@rr-staging-test.iam.gserviceaccount.com"
+    name  = "projects/rr-staging-test/serviceAccounts/sa-checkout@rr-staging-test.iam.gserviceaccount.com"
+  }
+}
+
+override_resource {
+  target = google_service_account.probe
+  values = {
+    email = "sa-probe@rr-staging-test.iam.gserviceaccount.com"
+    name  = "projects/rr-staging-test/serviceAccounts/sa-probe@rr-staging-test.iam.gserviceaccount.com"
+  }
+}
+
+override_resource {
+  target = google_service_account.deployer
+  values = {
+    email = "sa-deployer@rr-staging-test.iam.gserviceaccount.com"
+    name  = "projects/rr-staging-test/serviceAccounts/sa-deployer@rr-staging-test.iam.gserviceaccount.com"
+  }
+}
+
+variables {
+  project_id      = "rr-staging-test"
+  billing_account = "000000-000000-000000"
+}
+
+run "executor_is_the_only_identity_that_can_change_checkout" {
+  assert {
+    condition     = google_cloud_run_v2_service_iam_member.executor_updates_checkout.role == "roles/run.developer"
+    error_message = "the executor's write role changed"
+  }
+  assert {
+    condition     = google_cloud_run_v2_service_iam_member.executor_updates_checkout.name == google_cloud_run_v2_service.checkout.name
+    error_message = "run.developer must be bound on the checkout service only, never project-wide"
+  }
+  assert {
+    condition     = google_project_iam_member.executor_read.role == "roles/run.viewer"
+    error_message = "the executor's only project-level role must be run.viewer"
+  }
+}
+
+run "worker_reads_telemetry_and_writes_nothing" {
+  assert {
+    condition = toset([for m in google_project_iam_member.worker_read : m.role]) == toset([
+      "roles/monitoring.viewer", "roles/logging.viewer", "roles/run.viewer",
+    ])
+    error_message = "with MODEL=azure_openai the worker gets exactly the three viewer roles"
+  }
+}
+
+run "gemini_adds_only_vertex_user" {
+  variables {
+    model = "gemini"
+  }
+  assert {
+    condition = toset([for m in google_project_iam_member.worker_read : m.role]) == toset([
+      "roles/monitoring.viewer", "roles/logging.viewer", "roles/run.viewer", "roles/aiplatform.user",
+    ])
+    error_message = "with MODEL=gemini the worker gets the viewer roles plus aiplatform.user, nothing else"
+  }
+}
+
+run "worker_and_executor_are_not_reachable_from_the_internet" {
+  assert {
+    condition     = google_cloud_run_v2_service.app["rr-worker"].ingress == "INGRESS_TRAFFIC_INTERNAL_ONLY"
+    error_message = "the worker must only accept internal traffic (Cloud Tasks)"
+  }
+  assert {
+    condition     = google_cloud_run_v2_service.app["rr-executor"].ingress == "INGRESS_TRAFFIC_INTERNAL_ONLY"
+    error_message = "the executor must only accept internal traffic (Cloud Tasks)"
+  }
+  assert {
+    condition     = alltrue([for k, m in google_cloud_run_v2_service_iam_member.invoker : m.member != "allUsers"])
+    error_message = "internal routes are invoked by the invoker service account only"
+  }
+}
+
+run "public_services_are_exactly_the_intended_ones" {
+  assert {
+    condition = toset(concat(
+      [google_cloud_run_v2_service_iam_member.api_public.name, google_cloud_run_v2_service_iam_member.dashboard_public.name],
+      [for m in google_cloud_run_v2_service_iam_member.demo_public : m.name],
+      )) == toset([
+      "rr-api", google_cloud_run_v2_service.dashboard.name,
+      google_cloud_run_v2_service.checkout.name, google_cloud_run_v2_service.payments_stub.name,
+    ])
+    error_message = "allUsers may invoke only the API (token-checked), the dashboard and the demo services"
+  }
+}
+
+run "secrets_reach_only_their_readers" {
+  assert {
+    condition     = google_secret_manager_secret_iam_member.model_key.member == "serviceAccount:${google_service_account.worker.email}"
+    error_message = "only the worker may read the model key"
+  }
+  assert {
+    condition     = toset(keys(google_secret_manager_secret_iam_member.db_url)) == toset(["api", "worker", "executor"])
+    error_message = "the database URL is readable by api, worker and executor only"
+  }
+}
+
+run "production_settings_are_not_local_ones" {
+  assert {
+    condition     = alltrue([for k, s in google_cloud_run_v2_service.app : contains([for e in s.template[0].containers[0].env : "${e.name}=${e.value == null ? "" : e.value}"], "APP_ENV=staging")])
+    error_message = "every referee service runs with APP_ENV=staging, which refuses dev auth and sim adapters"
+  }
+  assert {
+    condition     = alltrue([for k, s in google_cloud_run_v2_service.app : contains([for e in s.template[0].containers[0].env : "${e.name}=${e.value == null ? "" : e.value}"], "INTERNAL_AUTH=oidc")])
+    error_message = "internal routes must require OIDC in staging"
+  }
+  assert {
+    condition     = google_cloud_run_v2_service.app["rr-api"].template[0].max_instance_request_concurrency == 40 && google_cloud_run_v2_service.app["rr-api"].template[0].scaling[0].max_instance_count == 3
+    error_message = "the API's capacity (40 x 3) is what the load tests were sized against"
+  }
+}
+
+run "alerts_are_pushed_with_oidc_and_dead_lettered" {
+  assert {
+    condition     = google_pubsub_subscription.alerts_push.push_config[0].oidc_token[0].service_account_email == google_service_account.invoker.email
+    error_message = "Pub/Sub must sign pushes as the invoker"
+  }
+  assert {
+    condition     = google_pubsub_subscription.alerts_push.dead_letter_policy[0].max_delivery_attempts == 10
+    error_message = "undeliverable alerts go to the dead-letter topic after 10 attempts"
+  }
+}
+
+run "deploys_only_from_main_of_this_repo" {
+  assert {
+    condition     = strcontains(google_iam_workload_identity_pool_provider.github.attribute_condition, "refs/heads/main") && strcontains(google_iam_workload_identity_pool_provider.github.attribute_condition, var.github_repository)
+    error_message = "Workload Identity Federation must be limited to main of this repository"
+  }
+}
+
+run "budget_alert_exists_when_billing_is_set" {
+  assert {
+    condition     = length(google_billing_budget.staging) == 1 && google_billing_budget.staging[0].amount[0].specified_amount[0].units == "25"
+    error_message = "a $25 monthly budget alert is created"
+  }
+}
+
+run "no_budget_without_a_billing_account" {
+  variables {
+    billing_account = ""
+  }
+  assert {
+    condition     = length(google_billing_budget.staging) == 0
+    error_message = "the budget is skipped when no billing account is given"
+  }
+}
+
+run "deployer_cannot_impersonate_every_account" {
+  assert {
+    condition     = !contains([for m in google_project_iam_member.deployer : m.role], "roles/iam.serviceAccountUser")
+    error_message = "serviceAccountUser must be granted per service account, never project-wide"
+  }
+  assert {
+    condition     = toset(keys(google_service_account_iam_member.deployer_acts_as)) == toset(["api", "worker", "executor", "invoker", "dashboard", "checkout", "probe"])
+    error_message = "the deployer acts as exactly the runtime identities it deploys"
+  }
+}
