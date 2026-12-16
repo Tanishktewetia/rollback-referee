@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import socket
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -12,6 +13,7 @@ from fastapi.responses import JSONResponse
 from sqlalchemy.exc import InterfaceError, OperationalError
 
 from rr_api.routes import actions, incidents, internal, session
+from rr_api.sweep import sweep
 from rr_common.logging import configure_logging, get_logger
 from rr_common.settings import Settings, get_settings
 from rr_db.engine import make_engine, make_sessionmaker
@@ -39,6 +41,16 @@ async def database_unavailable(request: Request, exc: Exception) -> JSONResponse
     )
 
 
+async def _local_sweeper(app: FastAPI) -> None:
+    """Stand in for Cloud Scheduler in the local polling stack."""
+    while True:
+        try:
+            await sweep(app.state.sessions, app.state.clock.now())
+        except Exception:
+            log.exception("local_sweep_failed")
+        await asyncio.sleep(60)
+
+
 def create_app(settings: Settings | None = None, clock: Clock | None = None) -> FastAPI:
     settings = settings or get_settings()
 
@@ -47,8 +59,17 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None) -> 
         engine = make_engine(settings.database_url, settings.db_pool_size)
         app.state.engine = engine
         app.state.sessions = make_sessionmaker(engine)
-        yield
-        await engine.dispose()
+        task = None
+        if settings.app_env == "local" and settings.job_dispatch == "poll":
+            task = asyncio.create_task(_local_sweeper(app))
+        try:
+            yield
+        finally:
+            if task:
+                task.cancel()
+                with suppress(asyncio.CancelledError):
+                    await task
+            await engine.dispose()
 
     configure_logging("api", settings.log_level, json_logs=settings.app_env != "test")
     app = FastAPI(title="Rollback Referee API", version="0.1.0", lifespan=lifespan)

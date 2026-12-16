@@ -142,3 +142,37 @@ async def test_sweep_does_not_duplicate_a_pending_reconcile(
     async with transaction(deps.sessions) as s:
         await jobs.complete(s, job, clock.now())
     assert (await sweep(deps.sessions, clock.now())).reconciles_queued == 1
+
+
+@pytest.mark.parametrize("mode", ["poll", "cloud_tasks"])
+async def test_local_api_recovers_expired_lease_only_in_poll_mode(
+    deps: WorkerDeps, clock: FakeClock, mode: str
+) -> None:
+    import asyncio
+    import uuid
+
+    from rr_api.main import create_app
+
+    async with transaction(deps.sessions) as s:
+        await jobs.enqueue(
+            s, type="verify", aggregate_id=uuid.uuid4(), dedup_key="lost", now=clock.now()
+        )
+        claimed = await jobs.claim(s, types=["verify"], owner="dead", now=clock.now(), lease_s=60)
+    assert claimed
+    clock.advance(minutes=2)
+    settings = settings_for(deps.settings.database_url, app_env="local", job_dispatch=mode)
+    app = create_app(settings, clock)
+    async with app.router.lifespan_context(app):
+        if mode == "poll":
+            async with asyncio.timeout(3):
+                while True:
+                    async with deps.sessions() as s:
+                        job = await s.get(Job, claimed.id)
+                        if job and job.status == "pending":
+                            break
+                    await asyncio.sleep(0.02)
+        else:
+            await asyncio.sleep(0.1)
+            async with deps.sessions() as s:
+                job = await s.get(Job, claimed.id)
+                assert job and job.status == "running"
