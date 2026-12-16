@@ -339,3 +339,44 @@ async def test_oidc_token_from_another_service_account_is_403(
 
 async def test_oidc_guards_every_internal_route(oidc_api: httpx.AsyncClient) -> None:
     assert (await oidc_api.post("/internal/sweep")).status_code == 401
+
+
+async def test_a_key_removed_from_the_jwks_stops_being_trusted(
+    deps: WorkerDeps, keys: Keys, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """EC-API-012: after a leaked signing key is rotated out of Supabase's JWKS, tokens
+    signed with it must fail once the key set is refreshed, not for the life of the
+    process (PyJWKClient's cache_keys memoised every key by kid forever)."""
+    import time
+
+    served = {"body": json.dumps(keys.jwks()).encode()}
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            self.send_response(200)
+            self.send_header("content-type", "application/json")
+            self.end_headers()
+            self.wfile.write(served["body"])
+
+        def log_message(self, *args: Any) -> None:
+            return
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{server.server_port}/{uuid.uuid4().hex}/jwks.json"
+    settings = settings_for(deps.settings.database_url, auth_mode="supabase", supabase_jwks_url=url)
+    sub = str(uuid.uuid4())
+    await _operator(deps, sub, "operator")
+    token = jwt.encode(claims(sub), keys.rsa, algorithm="RS256", headers={"kid": "rsa-1"})
+    try:
+        async with _client(settings, deps) as c:
+            assert (await c.get("/v1/me", headers=bearer(token))).status_code == 200
+            rotated = keys.jwks()
+            rotated["keys"] = [k for k in rotated["keys"] if k["kid"] != "rsa-1"]
+            served["body"] = json.dumps(rotated).encode()
+            later = time.monotonic() + 3601  # past any key-set lifespan
+            monkeypatch.setattr("jwt.api_jwk.time.monotonic", lambda: later)
+            monkeypatch.setattr("jwt.jwk_set_cache.time.monotonic", lambda: later)
+            assert (await c.get("/v1/me", headers=bearer(token))).status_code == 401
+    finally:
+        server.shutdown()

@@ -58,7 +58,10 @@ def mint_dev_token(
 
 @lru_cache(maxsize=4)
 def _jwks(url: str) -> jwt.PyJWKClient:
-    return jwt.PyJWKClient(url, cache_keys=True, lifespan=3600)
+    # The key set is cached for 5 minutes, and keys are looked up in it every time:
+    # cache_keys=True memoised each key by kid for the life of the process, so a signing
+    # key removed from the JWKS (rotated out after a leak) stayed trusted.
+    return jwt.PyJWKClient(url, cache_keys=False, cache_jwk_set=True, lifespan=300, timeout=5)
 
 
 def verify_token(settings: Settings, token: str) -> dict[str, object]:
