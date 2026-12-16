@@ -33,9 +33,13 @@ async def require_internal(
         return "local"
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "missing OIDC token")
+    from google.auth import exceptions as google_exceptions
+
     try:
         claims = await asyncio.to_thread(_verify, authorization[7:], settings.oidc_audience)
-    except ValueError as exc:
+    except (ValueError, google_exceptions.GoogleAuthError) as exc:
+        # A wrong issuer raises GoogleAuthError, not ValueError: it must still be a 401,
+        # or Pub/Sub would treat the 500 as transient and redeliver forever.
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "invalid OIDC token") from exc
     email = str(claims.get("email", ""))
     if settings.oidc_allowed_emails and email not in settings.oidc_allowed_emails:
