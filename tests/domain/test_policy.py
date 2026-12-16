@@ -236,3 +236,9 @@ def test_thresholds_come_from_the_config() -> None:
     r = evaluate(inp(), strict)
     assert r.policy_version == "strict" and not r.eligible
     assert policy_for("nope") is policy_for("v1")
+
+
+def test_exact_fivefold_ratio_is_eligible() -> None:
+    f = features(stats=[_stat(NEW, 105, 5), _stat(OLD, 105, 1)])
+    assert f.newest_vs_previous_ratio() == 5
+    assert evaluate(inp(features=f)).eligible

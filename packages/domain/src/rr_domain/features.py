@@ -96,7 +96,12 @@ class Features:
             return None
         if old == 0:
             return float("inf") if new > 0 else None
-        return new / old
+        # Divide once. Dividing two already-rounded rates can turn an exact
+        # fivefold change into 4.999999999999999 and flip the policy decision.
+        suspect = self.stat(self.newest_revision, "incident")
+        previous = self.stat(self.previous_revision, "incident")
+        assert suspect is not None and previous is not None
+        return (suspect.errors * previous.requests) / (previous.errors * suspect.requests)
 
     @property
     def telemetry_complete(self) -> bool:
