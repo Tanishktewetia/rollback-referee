@@ -75,8 +75,9 @@ override_resource {
 }
 
 variables {
-  project_id      = "rr-staging-test"
-  billing_account = "000000-000000-000000"
+  supabase_jwks_url = "https://test.example.com/auth/v1/.well-known/jwks.json"
+  project_id        = "rr-staging-test"
+  billing_account   = "000000-000000-000000"
 }
 
 run "executor_is_the_only_identity_that_can_change_checkout" {
@@ -155,6 +156,13 @@ run "secrets_reach_only_their_readers" {
 }
 
 run "production_settings_are_not_local_ones" {
+  assert {
+    condition = alltrue([for s in google_cloud_run_v2_service.app : alltrue([
+      for expected in ["AUTH_MODE=supabase", "SUPABASE_JWKS_URL=${var.supabase_jwks_url}", "TELEMETRY=gcp", "RUN_ADMIN=gcp"] :
+      contains([for e in s.template[0].containers[0].env : "${e.name}=${e.value == null ? "" : e.value}"], expected)
+    ])])
+    error_message = "Every app loads shared Settings and must pass the hosted adapter and auth checks."
+  }
   assert {
     condition     = alltrue([for k, s in google_cloud_run_v2_service.app : contains([for e in s.template[0].containers[0].env : "${e.name}=${e.value == null ? "" : e.value}"], "APP_ENV=staging")])
     error_message = "every referee service runs with APP_ENV=staging, which refuses dev auth and sim adapters"

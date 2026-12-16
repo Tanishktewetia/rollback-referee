@@ -9,10 +9,8 @@ locals {
       ingress     = "INGRESS_TRAFFIC_ALL"
       concurrency = 40
       env = {
-        AUTH_MODE         = "supabase"
-        SUPABASE_JWKS_URL = var.supabase_jwks_url
-        CORS_ORIGINS      = jsonencode(compact([local.url["rr-dashboard"], var.dashboard_origin]))
-        OIDC_AUDIENCE     = local.url["rr-api"]
+        CORS_ORIGINS  = jsonencode(compact([local.url["rr-dashboard"], var.dashboard_origin]))
+        OIDC_AUDIENCE = local.url["rr-api"]
       }
       secrets = { DATABASE_URL = "rr-database-url" }
     }

@@ -12,11 +12,14 @@ locals {
 
   # Settings shared by api, worker and executor (see rr_common.settings).
   common_env = {
-    APP_ENV               = "staging"
-    LOG_LEVEL             = "INFO"
-    TELEMETRY             = "gcp"
-    RUN_ADMIN             = "gcp"
-    JOB_DISPATCH          = "cloud_tasks"
+    APP_ENV      = "staging"
+    LOG_LEVEL    = "INFO"
+    TELEMETRY    = "gcp"
+    RUN_ADMIN    = "gcp"
+    JOB_DISPATCH = "cloud_tasks"
+    # All three services validate the same hosted Settings at startup.
+    AUTH_MODE             = "supabase"
+    SUPABASE_JWKS_URL     = var.supabase_jwks_url
     INTERNAL_AUTH         = "oidc"
     CLOUD_TASKS_QUEUE     = local.queue_id
     WORKER_URL            = local.url["rr-worker"]

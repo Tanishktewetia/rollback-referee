@@ -45,7 +45,10 @@ variable "azure_openai_base_url" {
 variable "supabase_jwks_url" {
   type        = string
   description = "https://<ref>.supabase.co/auth/v1/.well-known/jwks.json"
-  default     = ""
+  validation {
+    condition     = can(regex("^https://[^/ ]+/.+", var.supabase_jwks_url))
+    error_message = "Set the HTTPS JWKS URL for the staging Supabase project."
+  }
 }
 
 variable "dashboard_origin" {
