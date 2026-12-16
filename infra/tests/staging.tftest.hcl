@@ -221,6 +221,10 @@ run "budget_alert_exists_when_billing_is_set" {
     condition     = google_billing_account_iam_member.deployer_budgets[0].role == "roles/billing.costsManager" && google_billing_account_iam_member.deployer_budgets[0].billing_account_id == "000000-000000-000000"
     error_message = "the deployer can manage budgets on that billing account, and nothing more"
   }
+  assert {
+    condition     = contains(keys(google_project_service.apis), "cloudbilling.googleapis.com")
+    error_message = "granting a role on the billing account needs the Cloud Billing API"
+  }
 }
 
 run "budget_is_in_the_billing_accounts_currency" {
@@ -298,5 +302,13 @@ run "dead_lettered_alerts_page_a_human" {
   assert {
     condition     = length(google_monitoring_alert_policy.alerts_dead_lettered.notification_channels) == 1 && google_monitoring_alert_policy.alerts_dead_lettered.notification_channels[0] == google_monitoring_notification_channel.oncall[0].id
     error_message = "the dead-letter alert goes to the on-call email, not back into the referee's own intake"
+  }
+}
+
+run "terraform_can_build_on_a_new_project" {
+  # A new project has neither API, and the first apply failed without them.
+  assert {
+    condition     = contains(keys(google_project_service.apis), "cloudresourcemanager.googleapis.com") && contains(keys(google_project_service.apis), "iam.googleapis.com")
+    error_message = "the APIs Terraform itself depends on are managed too"
   }
 }

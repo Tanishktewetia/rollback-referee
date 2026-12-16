@@ -2,6 +2,9 @@
 
 resource "google_project_service" "apis" {
   for_each = toset([
+    # Terraform itself needs these two; a new project has neither (see README bring-up).
+    "cloudresourcemanager.googleapis.com",
+    "iam.googleapis.com",
     "run.googleapis.com",
     "artifactregistry.googleapis.com",
     "pubsub.googleapis.com",
@@ -13,6 +16,7 @@ resource "google_project_service" "apis" {
     "iamcredentials.googleapis.com",
     "sts.googleapis.com",
     "billingbudgets.googleapis.com",
+    "cloudbilling.googleapis.com", # the deployer's role on the billing account
   ])
   service            = each.value
   disable_on_destroy = false

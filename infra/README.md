@@ -52,6 +52,8 @@ service account.
 
 ```bash
 gcloud config set project <project>
+# Terraform can't turn on the APIs it needs to read the project and create accounts.
+gcloud services enable cloudresourcemanager.googleapis.com iam.googleapis.com
 gsutil mb -l us-central1 gs://<project>-tfstate
 cd infra
 cp staging.tfvars.example staging.tfvars   # fill in
