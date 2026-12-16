@@ -119,6 +119,9 @@ resource "google_cloud_run_v2_service" "app" {
   ]
 
   lifecycle {
+    # Service-level scaling is unset here; the API reports it back as zeros, which
+    # otherwise shows as a change on every plan.
+    ignore_changes = [scaling]
     precondition {
       condition     = local.db_worst_case <= var.db_connection_budget
       error_message = "At max scale the referee could open more database connections than db_connection_budget allows: lower db_pool/db_overflow or max_instances."
@@ -162,6 +165,11 @@ resource "google_cloud_run_v2_service" "dashboard" {
     }
   }
 
+  lifecycle {
+    # Service-level scaling is unset here; the API reports it back as zeros, which
+    # otherwise shows as a change on every plan.
+    ignore_changes = [scaling]
+  }
   depends_on = [google_project_service.apis]
 }
 
@@ -195,7 +203,7 @@ resource "google_cloud_run_v2_service" "checkout" {
   }
 
   lifecycle {
-    ignore_changes = [template, traffic, client, client_version, labels]
+    ignore_changes = [template, traffic, client, client_version, labels, scaling]
   }
   depends_on = [google_project_service.apis]
 }
@@ -219,7 +227,7 @@ resource "google_cloud_run_v2_service" "payments_stub" {
   }
 
   lifecycle {
-    ignore_changes = [template, client, client_version]
+    ignore_changes = [template, client, client_version, scaling]
   }
   depends_on = [google_project_service.apis]
 }
