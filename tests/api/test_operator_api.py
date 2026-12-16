@@ -10,6 +10,7 @@ from typing import Any
 import httpx
 import pytest
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncEngine
 
 from rr_api.auth import mint_dev_token
 from rr_api.main import create_app
@@ -353,3 +354,78 @@ async def test_database_outage_is_503_not_500(deps: WorkerDeps, clock: FakeClock
         assert r.status_code == 503, type(exc).__name__
         assert r.headers["retry-after"] == "2"
         assert r.json() == {"detail": "database unavailable, retry shortly"}
+
+
+async def test_dashboard_reads_use_one_checkout_and_honor_revocation(
+    api: httpx.AsyncClient, deps: WorkerDeps, clock: FakeClock, engine: AsyncEngine
+) -> None:
+    from sqlalchemy import delete, event
+
+    inc = await investigate(deps, clock, "revision_regression_01", "a")
+    h = auth(deps, clock, "view-1")
+    paths = [
+        "/v1/incidents?limit=50",
+        f"/v1/incidents/{inc.id}",
+        f"/v1/incidents/{inc.id}/timeline",
+    ]
+    checkouts = 0
+
+    @event.listens_for(engine.sync_engine, "checkout")
+    def count(*args: Any) -> None:
+        nonlocal checkouts
+        checkouts += 1
+
+    for path in paths:
+        checkouts = 0
+        assert (await api.get(path, headers=h)).status_code == 200
+        assert checkouts == 1, path
+
+    async with transaction(deps.sessions) as s:
+        await s.execute(delete(Operator).where(Operator.subject == "view-1"))
+    for path in paths:
+        assert (await api.get(path, headers=h)).status_code == 403
+
+
+async def test_dashboard_data_is_fresh_after_decision(
+    api: httpx.AsyncClient, deps: WorkerDeps, clock: FakeClock
+) -> None:
+    inc = await investigate(deps, clock, "revision_regression_01", "a")
+    a = await proposal(deps, inc)
+    h = auth(deps, clock, "view-1")
+    url = f"/v1/incidents/{inc.id}"
+    before = (await api.get(url, headers=h)).json()
+    assert before["action"]["decision"] is None
+    assert before["incident"]["active"]
+    r = await api.post(
+        f"/v1/actions/{a.id}/decision", json=body(a, "reject"), headers=auth(deps, clock)
+    )
+    assert r.status_code == 200
+    after = (await api.get(url, headers=h)).json()
+    assert after["action"]["decision"]["decision"] == "reject"
+    assert not after["incident"]["active"]
+    page = await api.get("/v1/incidents?service=checkout&state=ESCALATED", headers=h)
+    assert page.json()["items"] == [after["incident"]]
+
+
+async def test_timeline_empty_and_unknown_incident(
+    api: httpx.AsyncClient, deps: WorkerDeps, clock: FakeClock
+) -> None:
+    import uuid
+
+    from rr_db.models import Service
+
+    h = auth(deps, clock, "view-1")
+    incident_id = uuid.uuid4()
+    url = f"/v1/incidents/{incident_id}/timeline"
+    assert (await api.get(url, headers=h)).status_code == 404
+    async with transaction(deps.sessions) as s:
+        service_id = (await s.execute(select(Service.id))).scalar_one()
+        s.add(
+            Incident(
+                id=incident_id,
+                service_id=service_id,
+                provider_incident_key="no-audit-yet",
+                opened_at=clock.now(),
+            )
+        )
+    assert (await api.get(url, headers=h)).json() == []

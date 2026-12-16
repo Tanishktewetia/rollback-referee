@@ -17,10 +17,10 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Header, HTTPException, Query, Response, status
 from pydantic import BaseModel
-from sqlalchemy import and_, func, or_, select
+from sqlalchemy import and_, bindparam, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from rr_api.auth import OperatorRole, Viewer
+from rr_api.auth import OperatorRole, ViewerSession
 from rr_api.deps import ClockDep, SessionsDep
 from rr_api.report import render_markdown
 from rr_db import jobs
@@ -106,17 +106,64 @@ def _decode_cursor(cursor: str) -> tuple[datetime, uuid.UUID]:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "bad cursor") from exc
 
 
-async def _incident_or_404(s: AsyncSession, incident_id: uuid.UUID) -> tuple[Incident, Service]:
-    row = (
-        await s.execute(
-            select(Incident, Service)
-            .join(Service, Service.id == Incident.service_id)
-            .where(Incident.id == incident_id)
-        )
-    ).first()
-    if row is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "incident not found")
-    return row[0], row[1]
+# Reuse the statement shapes across dashboard polls. Bind each request's values
+# separately. No response or authorization data survives the request.
+_PAGE = (
+    select(
+        Incident.id,
+        Service.name.label("service"),
+        Service.env,
+        Incident.state,
+        Incident.severity,
+        Incident.symptom,
+        Incident.summary,
+        Incident.opened_at,
+        Incident.updated_at,
+        Incident.closed_signal_at,
+        Incident.resolved_at,
+        Incident.escalation_reason,
+        Incident.state.in_(ACTIVE).label("active"),
+    )
+    .join(Service, Service.id == Incident.service_id)
+    .order_by(Incident.opened_at.desc(), Incident.id.desc())
+    .limit(bindparam("page_size"))
+)
+
+# One decision at most per action. Keep the two one-to-many collections
+# separate to avoid multiplying attempts by verification runs.
+_DETAIL = (
+    select(Incident, Service, Action, Decision)
+    .select_from(Incident)
+    .join(Service, Service.id == Incident.service_id)
+    .outerjoin(Action, Action.incident_id == Incident.id)
+    .outerjoin(Decision, Decision.action_id == Action.id)
+    .where(Incident.id == bindparam("incident_id"))
+    .order_by(Action.created_at.desc(), Action.id.desc())
+    .limit(1)
+)
+_ATTEMPTS = (
+    select(Investigation)
+    .where(Investigation.incident_id == bindparam("incident_id"))
+    .order_by(Investigation.attempt.desc())
+)
+_RUNS = (
+    select(VerificationRun)
+    .where(VerificationRun.incident_id == bindparam("incident_id"))
+    .order_by(VerificationRun.started_at)
+)
+_TIMELINE = (
+    select(
+        AuditEvent.at,
+        AuditEvent.actor,
+        AuditEvent.event_type,
+        AuditEvent.details,
+        AuditEvent.correlation_id,
+    )
+    .select_from(Incident)
+    .outerjoin(AuditEvent, AuditEvent.incident_id == Incident.id)
+    .where(Incident.id == bindparam("incident_id"))
+    .order_by(AuditEvent.seq)
+)
 
 
 # ------------------------------------------------------------------ list / detail
@@ -124,17 +171,16 @@ async def _incident_or_404(s: AsyncSession, incident_id: uuid.UUID) -> tuple[Inc
 
 @router.get("/incidents", response_model=IncidentPage)
 async def list_incidents(
-    _: Viewer,
-    sessions: SessionsDep,
+    s: ViewerSession,
     state: Annotated[list[IncidentState] | None, Query()] = None,
     service: str | None = None,
     severity: str | None = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
     cursor: str | None = None,
 ) -> IncidentPage:
-    q = select(Incident, Service).join(Service, Service.id == Incident.service_id)
+    q = _PAGE
     if state:
-        q = q.where(Incident.state.in_([s.value for s in state]))
+        q = q.where(Incident.state.in_(state))
     if service:
         q = q.where(Service.name == service)
     if severity:
@@ -142,56 +188,22 @@ async def list_incidents(
     if cursor:
         at, id_ = _decode_cursor(cursor)
         q = q.where(or_(Incident.opened_at < at, and_(Incident.opened_at == at, Incident.id < id_)))
-    q = q.order_by(Incident.opened_at.desc(), Incident.id.desc()).limit(limit + 1)
-    async with sessions() as s:
-        rows = (await s.execute(q)).all()
-    items = [_summary(i, svc) for i, svc in rows[:limit]]
-    nxt = (
-        _encode_cursor(rows[limit - 1][0].opened_at, rows[limit - 1][0].id)
-        if len(rows) > limit
-        else None
-    )
-    return IncidentPage(items=items, next_cursor=nxt)
+    rows = (await s.execute(q, {"page_size": limit + 1})).mappings().all()
+    items = [IncidentSummary.model_validate(row) for row in rows[:limit]]
+    nxt = _encode_cursor(items[-1].opened_at, items[-1].id) if len(rows) > limit else None
+    page = IncidentPage(items=items, next_cursor=nxt)
+    return page
 
 
 async def incident_detail(s: AsyncSession, incident_id: uuid.UUID) -> dict[str, Any]:
-    incident, svc = await _incident_or_404(s, incident_id)
-    invs = (
-        (
-            await s.execute(
-                select(Investigation)
-                .where(Investigation.incident_id == incident_id)
-                .order_by(Investigation.attempt.desc())
-            )
-        )
-        .scalars()
-        .all()
-    )
+    params = {"incident_id": incident_id}
+    row = (await s.execute(_DETAIL, params)).one_or_none()
+    if row is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "incident not found")
+    incident, svc, action, decision = row
+    invs = (await s.scalars(_ATTEMPTS, params)).all()
     latest = invs[0] if invs else None
-    action = (
-        await s.execute(
-            select(Action)
-            .where(Action.incident_id == incident_id)
-            .order_by(Action.created_at.desc())
-            .limit(1)
-        )
-    ).scalar_one_or_none()
-    decision = None
-    if action is not None:
-        decision = (
-            await s.execute(select(Decision).where(Decision.action_id == action.id))
-        ).scalar_one_or_none()
-    runs = (
-        (
-            await s.execute(
-                select(VerificationRun)
-                .where(VerificationRun.incident_id == incident_id)
-                .order_by(VerificationRun.started_at)
-            )
-        )
-        .scalars()
-        .all()
-    )
+    runs = (await s.scalars(_RUNS, params)).all()
     return {
         "incident": _summary(incident, svc).model_dump(mode="json"),
         "service": {
@@ -289,30 +301,21 @@ def _run(r: VerificationRun) -> dict[str, Any]:
     }
 
 
-@router.get("/incidents/{incident_id}")
-async def get_incident(incident_id: uuid.UUID, _: Viewer, sessions: SessionsDep) -> dict[str, Any]:
-    async with sessions() as s:
-        return await incident_detail(s, incident_id)
+@router.get("/incidents/{incident_id}", response_model=dict[str, Any])
+async def get_incident(incident_id: uuid.UUID, s: ViewerSession) -> dict[str, Any]:
+    detail = await incident_detail(s, incident_id)
+    return detail
 
 
-@router.get("/incidents/{incident_id}/timeline")
-async def timeline(
-    incident_id: uuid.UUID, _: Viewer, sessions: SessionsDep
-) -> list[dict[str, Any]]:
-    async with sessions() as s:
-        await _incident_or_404(s, incident_id)
-        events = (
-            (
-                await s.execute(
-                    select(AuditEvent)
-                    .where(AuditEvent.incident_id == incident_id)
-                    .order_by(AuditEvent.seq)
-                )
-            )
-            .scalars()
-            .all()
-        )
-    return [
+@router.get("/incidents/{incident_id}/timeline", response_model=list[dict[str, Any]])
+async def timeline(incident_id: uuid.UUID, s: ViewerSession) -> list[dict[str, Any]]:
+    events = (await s.execute(_TIMELINE, {"incident_id": incident_id})).all()
+    if not events:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "incident not found")
+    # Existing incident with no audit entries gives one null-extended row.
+    if events[0].at is None:
+        return []
+    result = [
         {
             "at": e.at.isoformat(),
             "actor": e.actor,
@@ -322,33 +325,30 @@ async def timeline(
         }
         for e in events
     ]
+    return result
 
 
 @router.get("/incidents/{incident_id}/report")
-async def report_markdown(incident_id: uuid.UUID, _: Viewer, sessions: SessionsDep) -> Response:
-    async with sessions() as s:
-        detail = await incident_detail(s, incident_id)
+async def report_markdown(incident_id: uuid.UUID, s: ViewerSession) -> Response:
+    detail = await incident_detail(s, incident_id)
     return Response(render_markdown(detail), media_type="text/markdown; charset=utf-8")
 
 
 @router.get("/investigations/{investigation_id}/evidence")
-async def evidence(
-    investigation_id: uuid.UUID, _: Viewer, sessions: SessionsDep
-) -> list[dict[str, Any]]:
-    async with sessions() as s:
-        if await s.get(Investigation, investigation_id) is None:
-            raise HTTPException(status.HTTP_404_NOT_FOUND, "investigation not found")
-        rows = (
-            (
-                await s.execute(
-                    select(Evidence)
-                    .where(Evidence.investigation_id == investigation_id)
-                    .order_by(Evidence.kind, Evidence.evidence_key)
-                )
+async def evidence(investigation_id: uuid.UUID, s: ViewerSession) -> list[dict[str, Any]]:
+    if await s.get(Investigation, investigation_id) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "investigation not found")
+    rows = (
+        (
+            await s.execute(
+                select(Evidence)
+                .where(Evidence.investigation_id == investigation_id)
+                .order_by(Evidence.kind, Evidence.evidence_key)
             )
-            .scalars()
-            .all()
         )
+        .scalars()
+        .all()
+    )
     return [
         {
             "id": r.evidence_key,

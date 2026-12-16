@@ -10,6 +10,7 @@ never from a claim in the token, so a role can be revoked without rotating keys.
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import lru_cache
@@ -17,7 +18,8 @@ from typing import Annotated, Literal
 
 import jwt
 from fastapi import Depends, Header, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import bindparam, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from rr_api.deps import SessionsDep, SettingsDep
 from rr_common.settings import Settings
@@ -82,10 +84,14 @@ def verify_token(settings: Settings, token: str) -> dict[str, object]:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, f"invalid token: {exc}") from exc
 
 
-async def current_principal(
-    settings: SettingsDep,
-    sessions: SessionsDep,
-    authorization: Annotated[str | None, Header()] = None,
+_OPERATOR = select(Operator.email, Operator.role).where(Operator.subject == bindparam("subject"))
+Authorization = Annotated[str | None, Header()]
+
+
+async def _principal(
+    settings: Settings,
+    session: AsyncSession,
+    authorization: str | None,
 ) -> Principal:
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(
@@ -95,23 +101,42 @@ async def current_principal(
         )
     claims = verify_token(settings, authorization.split(" ", 1)[1].strip())
     subject = str(claims["sub"])
-    async with sessions() as s:
-        op = (
-            await s.execute(select(Operator).where(Operator.subject == subject))
-        ).scalar_one_or_none()
+    op = (await session.execute(_OPERATOR, {"subject": subject})).one_or_none()
     if op is None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "not a registered operator")
     return Principal(subject=subject, email=op.email or str(claims.get("email", "")), role=op.role)
 
 
+def _check_role(principal: Principal, role: Role) -> Principal:
+    if RANK.get(principal.role, 0) < RANK[role]:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, f"needs the {role} role")
+    return principal
+
+
+async def current_principal(
+    settings: SettingsDep, sessions: SessionsDep, authorization: Authorization = None
+) -> Principal:
+    # Release the auth connection before a write opens its own transaction.
+    async with sessions() as session:
+        return await _principal(settings, session, authorization)
+
+
+async def viewer_session(
+    settings: SettingsDep, sessions: SessionsDep, authorization: Authorization = None
+) -> AsyncIterator[AsyncSession]:
+    """Use the role lookup's checkout for this read. Verify access on every request."""
+    async with sessions() as session:
+        _check_role(await _principal(settings, session, authorization), "viewer")
+        yield session
+
+
 def require(role: Role):  # type: ignore[no-untyped-def]
     async def check(principal: Annotated[Principal, Depends(current_principal)]) -> Principal:
-        if RANK.get(principal.role, 0) < RANK[role]:
-            raise HTTPException(status.HTTP_403_FORBIDDEN, f"needs the {role} role")
-        return principal
+        return _check_role(principal, role)
 
     return check
 
 
+ViewerSession = Annotated[AsyncSession, Depends(viewer_session, scope="function")]
 Viewer = Annotated[Principal, Depends(require("viewer"))]
 OperatorRole = Annotated[Principal, Depends(require("operator"))]
