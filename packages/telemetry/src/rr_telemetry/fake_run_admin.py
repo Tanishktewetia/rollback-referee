@@ -24,6 +24,7 @@ from rr_domain.ports import (
     Clock,
     EtagMismatch,
     Operation,
+    RunAdminError,
     RunAdminTimeout,
     ServiceRef,
 )
@@ -189,7 +190,8 @@ class FakeRunAdmin:
         self.calls.append("get_operation")
         op = self.operations.get(name)
         if op is None:
-            return Operation(name=name, done=True, error="operation not found")
+            # Like Cloud Run (NotFound) and the simulator (404) for an unknown operation.
+            raise RunAdminError(f"operation {name} not found")
         return op
 
     # -- persistence ----------------------------------------------------------

@@ -255,6 +255,50 @@ async def test_reconcile_waits_for_inflight_operation(
     assert admin.calls.count("update_traffic") == 1
 
 
+@pytest.mark.parametrize("lookup", ["garbage_collected", "not_found_error"])
+async def test_a_vanished_operation_does_not_hide_an_applied_rollback(
+    deps: WorkerDeps,
+    executor: ExecutorDeps,
+    clock: FakeClock,
+    monkeypatch: pytest.MonkeyPatch,
+    lookup: str,
+) -> None:
+    """EC-EXE-014: the operation record is gone by reconcile time (Cloud Run garbage-
+    collects them; GCP answers NotFound). The live split is the evidence that counts."""
+    from rr_domain.ports import RunAdminError, ServiceRef
+    from rr_domain.schemas import TrafficTarget
+
+    a = await proposal(deps, await investigate(deps, "revision_regression_01"))
+    await approve(deps, a)
+    original = FakeRunAdmin.update_traffic
+
+    async def pending(
+        admin: FakeRunAdmin, ref: ServiceRef, traffic: list[TrafficTarget], etag: str
+    ) -> Operation:
+        op = await original(admin, ref, traffic, etag)
+        admin.operations[op.name] = Operation(name=op.name, done=False)
+        return admin.operations[op.name]
+
+    monkeypatch.setattr(FakeRunAdmin, "update_traffic", pending)
+    assert await run_one(executor, HANDLERS)
+    action, incident, _ = await _state(deps, a.id)
+    assert action.state == "UNKNOWN" and action.provider_operation
+    admin = _fake(executor, action, incident)
+    admin.operations.clear()
+    if lookup == "not_found_error":
+
+        async def not_found(admin: FakeRunAdmin, name: str) -> Operation:
+            raise RunAdminError(f"404 operation {name} not found")
+
+        monkeypatch.setattr(FakeRunAdmin, "get_operation", not_found)
+    clock.advance(seconds=30)
+    assert await run_one(executor, HANDLERS)
+    action, incident, jobs = await _state(deps, a.id)
+    assert action.state == "APPLIED" and incident.state == "VERIFYING"
+    assert jobs[-1] == "verify"
+    assert admin.calls.count("update_traffic") == 1
+
+
 async def test_unconfirmable_rollback_escalates_and_is_never_retried_after(
     deps: WorkerDeps, executor: ExecutorDeps, clock: FakeClock, monkeypatch: pytest.MonkeyPatch
 ) -> None:

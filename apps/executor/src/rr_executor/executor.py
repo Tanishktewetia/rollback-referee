@@ -445,8 +445,6 @@ async def run_reconcile(deps: ExecutorDeps, job: jobs.ClaimedJob) -> None:
     op: Operation | None = None
     try:
         snap: ServiceSnapshot = await admin.get_service(ref)
-        if op_name:
-            op = await admin.get_operation(op_name)
     except (RunAdminError, RunAdminTimeout) as exc:
         # Still can't tell. Leave it UNKNOWN; the sweep tries again. Past the limit, a
         # human is told once; reconciling continues only to record what happened.
@@ -459,6 +457,14 @@ async def run_reconcile(deps: ExecutorDeps, job: jobs.ClaimedJob) -> None:
         log.warning("reconcile_read_failed", error=str(exc))
         return
 
+    if op_name:
+        # The operation is secondary evidence: Cloud Run garbage-collects them, and a
+        # lookup that fails must not hide what the live split already shows.
+        try:
+            op = await admin.get_operation(op_name)
+        except (RunAdminError, RunAdminTimeout) as exc:
+            log.warning("reconcile_operation_unavailable", operation=op_name, error=str(exc))
+
     now_split = split(snap.traffic)
     if op is not None and not op.done:
         # The operation can still change the split. Neither retry nor mark it stale.
@@ -466,10 +472,11 @@ async def run_reconcile(deps: ExecutorDeps, job: jobs.ClaimedJob) -> None:
         async with transaction(deps.sessions) as s:
             await jobs.reschedule(s, job, now, now + RECONCILE_AFTER)
         return
-    if op is not None and op.error:
-        await _finish(deps, job, action_id, ActionState.FAILED, f"operation failed: {op.error}")
-    elif now_split == split(after):
+    if now_split == split(after):
+        # The approved split is live; verification decides whether it worked.
         await _finish(deps, job, action_id, ActionState.APPLIED, None)
+    elif op is not None and op.error:
+        await _finish(deps, job, action_id, ActionState.FAILED, f"operation failed: {op.error}")
     elif now_split == split(before) and escalated:
         # Never write once a human has been handed the incident.
         await _finish(
