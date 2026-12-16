@@ -29,11 +29,16 @@ export function IncidentDetailScreen({ tab }: { tab: 'overview' | 'timeline' }) 
   })
   const active = detail.data?.incident.active ?? false
   const invId = detail.data?.investigation?.id
+  // Rows are final only once the investigation has finished: before that the worker may
+  // still be writing them, so a fetch can come back empty or partial.
+  const invStatus = detail.data?.investigation?.status
+  const finished = invStatus === 'completed' || invStatus === 'failed'
   const evidence = useQuery({
-    queryKey: ['evidence', invId],
+    queryKey: ['evidence', invId, finished],
     queryFn: () => api.evidence(invId!),
     enabled: Boolean(invId),
-    staleTime: Infinity, // evidence rows never change once written
+    staleTime: finished ? Infinity : 0,
+    refetchInterval: finished ? false : POLL_MS,
   })
   const timeline = useQuery({
     queryKey: ['timeline', id],

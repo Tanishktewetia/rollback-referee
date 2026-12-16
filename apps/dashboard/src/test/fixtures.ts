@@ -22,7 +22,7 @@ export function detail(overrides: Partial<IncidentDetail> = {}): IncidentDetail 
     investigation: {
       id: 'inv-1',
       attempt: 1,
-      status: 'SUCCEEDED',
+      status: 'completed',
       cutoff_at: '2026-12-15T21:33:00Z',
       report: {
         outcome: 'likely_cause',
