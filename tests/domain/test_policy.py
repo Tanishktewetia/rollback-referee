@@ -259,3 +259,17 @@ def test_explicit_no_migration_marker_allows_rollback() -> None:
     for revision in revisions.revisions:
         revision.labels["migration-blocks-rollback"] = "false"
     assert evaluate(inp(history=revisions)).eligible
+
+
+@pytest.mark.parametrize(("served", "errors"), [(1, 1), (2, 1), (49, 49)])
+def test_a_suspect_with_too_few_requests_is_not_evidence(served: int, errors: int) -> None:
+    # EC-POL-006: one request that errored (a client abort will do) is a 100% error rate
+    # and passes the ratio gate, yet says nothing about the revision.
+    f = features(stats=[_stat(NEW, served, errors), _stat(OLD, 800, 0)])
+    result = evaluate(inp(features=f))
+    assert not result.eligible
+    assert any(f"served {served} requests in the incident window" in r for r in result.reasons)
+
+
+def test_a_suspect_at_the_minimum_sample_can_be_rolled_back() -> None:
+    assert evaluate(inp(features=features(stats=[_stat(NEW, 50, 10), _stat(OLD, 800, 0)]))).eligible

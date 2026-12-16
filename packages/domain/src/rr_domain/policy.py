@@ -40,6 +40,9 @@ class PolicyConfig:
     min_ratio: float = 5.0
     max_previous_rate: float = 0.01
     min_target_requests: int = 50
+    # A suspect's error rate means nothing on a handful of requests: one client abort is
+    # a 100% error rate. Same floor as the target's and as features.LOW_SAMPLE_REQUESTS.
+    min_suspect_requests: int = 50
     min_target_probe_streak: int = 5
     probe_lookback: timedelta = timedelta(minutes=15)
     proposal_ttl: timedelta = timedelta(minutes=10)
@@ -177,6 +180,12 @@ def evaluate(inp: PolicyInput, config: PolicyConfig | None = None) -> PolicyResu
         signal.append(
             "Blocked: errors rose on every serving revision "
             f"({', '.join(f.shared_spike_revisions)})"
+        )
+    suspect_served = f.requests(f.newest_revision, "incident") if f.newest_revision else 0
+    if f.newest_revision and suspect_served < cfg.min_suspect_requests:
+        signal.append(
+            f"Blocked: suspect {f.newest_revision} served {suspect_served} requests in the "
+            f"incident window (need {cfg.min_suspect_requests})"
         )
     if target is None:
         signal.append("Blocked: no previous revision to compare with")
