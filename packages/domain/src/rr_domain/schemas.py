@@ -103,7 +103,20 @@ class PubSubMessage(BaseModel):
             raise ValueError(f"message {self.message_id} is not base64 JSON") from exc
         if not isinstance(body, dict):
             raise ValueError(f"message {self.message_id} is not a JSON object")
-        return body
+        return storable(body)  # type: ignore[no-any-return]
+
+
+def storable(value: Any) -> Any:
+    """Make every string Postgres can store. JSON allows "\\u0000" and a lone surrogate
+    such as "\\ud800"; Postgres rejects NUL in text and JSONB, and a lone surrogate has no
+    UTF-8 form. Either would fail the alert on every redelivery."""
+    if isinstance(value, str):
+        return value.replace("\x00", "").encode("utf-8", "replace").decode("utf-8")
+    if isinstance(value, dict):
+        return {storable(k): storable(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [storable(v) for v in value]
+    return value
 
 
 class PubSubPush(BaseModel):

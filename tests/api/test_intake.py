@@ -237,3 +237,26 @@ async def test_intake_survives_generic_plans(deps: WorkerDeps) -> None:
     async with deps.sessions() as s:
         n = (await s.execute(text("SELECT count(*) FROM incidents"))).scalar_one()
     assert n == 8
+
+
+@pytest.mark.parametrize(
+    "bad",
+    ["nul \x00 byte", "lone \ud800 surrogate"],
+    ids=["nul", "surrogate"],
+)
+async def test_unstorable_characters_never_poison_intake(
+    client: httpx.AsyncClient, sessions: Sessions, bad: str
+) -> None:
+    """Postgres rejects NUL in text and JSONB, and a lone surrogate can't be encoded as
+    UTF-8: either used to 500 every redelivery until the alert dead-lettered."""
+    body = alert_body()
+    body["incident"]["summary"] = bad
+    body["incident"]["resource"]["labels"]["revision_name"] = bad
+    assert (await client.post("/internal/alerts/pubsub", json=push(body, "m-u"))).status_code == 204
+    unknown = alert_body(key="0.inc-2", service=f"check{bad}")
+    assert (
+        await client.post("/internal/alerts/pubsub", json=push(unknown, "m-v"))
+    ).status_code == 204
+    async with sessions() as s:
+        incident = (await s.execute(select(Incident))).scalar_one()
+    assert "\x00" not in incident.summary and "\ud800" not in incident.summary
