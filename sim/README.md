@@ -93,6 +93,34 @@ The API replicas sat at about a third of a core, Postgres at 11% and the edge at
 
 So those failures measured the client, not the referee. Storm and read load now come from k6 (`--sender k6`, the default; `--sender python` keeps the old path). The failover and restart tests still use the Python client, because they count errors rather than time requests.
 
+## High-traffic suite (production-shaped)
+
+`sim/docker-compose.prod-shape.yml` gives the lab Cloud Run's shape: api, worker and executor at three replicas each with 1 CPU and 512 MB, and Postgres at 2 CPU, 1 GB and 60 connections. The load comes from separate k6 containers, the "client machines", attached only to an `internet` network that reaches the edge. Each one signs in as its own set of operators.
+
+```sh
+SIM_MODEL=replay docker compose -f sim/docker-compose.yml -f sim/docker-compose.prod-shape.yml up -d --build --wait
+uv run python -m rr_sim.stress mixed race --seed-race --label <name>   # intake under replica kills, then the operator race
+uv run python -m rr_sim.stress saturate --label <name>                 # 240 s ramp to 1,200 reads/s, 60 s hold
+uv run python -m rr_sim.stress soak --soak-minutes 30 --read-rps 150 --label <name>
+```
+
+The thresholds in `stress.THRESHOLDS` were fixed before the first run and never changed. Raw k6 output goes to `sim/k6/out/`, which is not committed; the summaries are in [results](results/).
+
+| Test | Result |
+|---|---|
+| `mixed`: 1,000 alert keys through Pub/Sub, two replicas killed mid-run | Same build: 1,000 incidents, 0 duplicates, 3,162 pushes with 0 failures; 25,648 reads with 0 errors |
+| `race`: 40 operators on 4 machines racing 12 pending proposals | 4,803 decision requests: 4,006 answered 200 and 797 answered 409. One decision per proposal, exactly one traffic write per approval, no write for the rejection |
+| `saturate`: ramp to 1,200 reads/s | Passed its floor: the best error-free 10 s window held 1,014 reads/s at p95 307 ms, and it recovered 5.8 s after the ramp. 1,200 reads/s was **not** sustained: 23,985 reads were shed with 503 |
+| `soak`: 150 reads/s for 30 minutes | Phase 8 code through DB #2 with production defaults (cache and read limiter off; the later rerun fix isn't exercised here): 269,998 reads, 0 errors, 0 dropped, no restarts, pooled p95 4 ms, memory growth at most 21.5% (limit 25%), at most 52 of 60 connections. 2 of 181 ten-second windows had p95 over 800 ms (worst 2.8 s) on the shared laptop; 0.25% of reads took 800 ms or more |
+
+**The 1,200 reads/s run needs a caveat.** It held 1,200 reads/s for 5 minutes (360,003 reads, all 200, p95 34 ms) only with `DASHBOARD_SNAPSHOT_CACHE=true`, on a set of incidents that barely changed and with no writes. That cache misses on any commit, so it does nothing for a busy production database. It is off by default, and that number is not a capacity claim.
+
+What the suite changed in the referee:
+- an executor that crashed mid-write left the action EXECUTING for good; now it becomes UNKNOWN and is reconciled ([ADR 0013](../docs/decisions/0013-interrupted-writes-become-unknown.md))
+- the local stack had nothing standing in for Cloud Scheduler, so expired leases were never reclaimed
+- an exhausted connection pool was answered 500, now 503
+- each dashboard read used two connections, now one
+
 ## What the lab found
 
 Fixed in the referee:
@@ -119,7 +147,15 @@ Known limits, not fixed:
 
 Runs are written to `sim/results/` as Markdown and JSON:
 
-- `2026-12-16-scenarios-chaos-final`: the final run of all 14 scenarios, with the live model and chaos.
+- `2026-12-16-scenarios-chaos-head-rerun`: all 14 scenarios on the final Phase 8 code, with the live model and chaos: 14/14, all invariants held.
+- `2026-12-16-scenarios-chaos-head`: the same code one run earlier: 13/14. One scenario crashed at +0 s when the director's own request to the simulated region was dropped (the referee was never called). The director's HTTP clients were fixed, then the run above passed.
+- `2026-12-16-scenarios-chaos-phase8`: all 14 scenarios part-way through Phase 8 (up to Executor #2), with the live model and chaos.
+- `2026-12-16-scenarios-chaos-final`: the Phase 7 run of all 14 scenarios, with the live model and chaos.
 - `2026-12-16-scenarios-chaos`: run 1, before `full_rollout_bad` was revised.
 - `2026-12-16-load`: the final load suite, with k6 generating storm and read load.
 - `2026-12-16-load-python-client`: the first complete load run, with the Python client, kept for the comparison above.
+- `2026-12-16-phase8-final`: mixed and the 30-minute soak on the Phase 8 code through DB #2, production defaults.
+- `2026-12-16-codex-perf-full`: production-shaped saturation ramp and the 30-minute soak.
+- `2026-12-16-codex-perf-final-mixed`: 1,000 alerts through Pub/Sub with two replicas killed.
+- `2026-12-16-codex-race`: 40 operators racing 12 synthetic proposals.
+- `2026-12-16-codex-target-extended`: 1,200 reads/s for 5 minutes, with the lab-only snapshot cache on.

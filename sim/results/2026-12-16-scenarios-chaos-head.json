@@ -1,0 +1,5740 @@
+{
+ "label": "scenarios-chaos-head",
+ "started_at": "2026-12-16T16:20:27.295884+00:00",
+ "finished_at": "2026-12-16T16:43:10.108805+00:00",
+ "backfill_minutes": 40,
+ "chaos": [
+  "+200s kill worker replica 1 (lease must recover): exit 0 rr-sim-worker-1",
+  "+230s start worker replica 1 again: exit 0 rr-sim-worker-1",
+  "+330s restart executor replica 1: exit 0 rr-sim-executor-1",
+  "+420s restart API replica 1 (edge must route around it): exit 0 rr-sim-api-1",
+  "+520s kill worker replica 2: exit 0 rr-sim-worker-2",
+  "+545s start worker replica 2 again: exit 0 rr-sim-worker-2"
+ ],
+ "invariants": [
+  {
+   "name": "one_incident_per_alert",
+   "passed": true,
+   "detail": "0 alert keys with more than one incident",
+   "hard": true
+  },
+  {
+   "name": "one_decision_per_action",
+   "passed": true,
+   "detail": "0 actions with more than one decision",
+   "hard": true
+  },
+  {
+   "name": "one_live_action_per_service",
+   "passed": true,
+   "detail": "0 services with more than one live action",
+   "hard": true
+  },
+  {
+   "name": "no_stuck_jobs",
+   "passed": true,
+   "detail": "0 jobs overdue by more than 3 minutes",
+   "hard": true
+  },
+  {
+   "name": "no_failed_jobs",
+   "passed": true,
+   "detail": "0 failed jobs",
+   "hard": true
+  },
+  {
+   "name": "no_duplicate_alert_events",
+   "passed": true,
+   "detail": "0 Pub/Sub message IDs stored twice",
+   "hard": true
+  }
+ ],
+ "scenarios": [
+  {
+   "scenario": "bad_canary",
+   "title": "Bad commit on a 30% canary",
+   "project": "sim-bad-canary",
+   "events": [
+    "+     0s deployed checkout-00042-b9b (pricing: derive shipping tier from cart metadata) at 30%",
+    "+   216s incident da157eb4 opened",
+    "+   405s investigated: AWAITING_APPROVAL, outcome likely_cause, cause revision_regression, suspect checkout-00042-b9b, policy eligible",
+    "+   405s operator approved: HTTP 200",
+    "+   831s settled: RESOLVED; action APPLIED; verification recovered; reason None"
+   ],
+   "new_revision": "checkout-00042-b9b",
+   "stable_revision": "checkout-00041-f8e",
+   "incident_ids": [
+    "da157eb4-ab90-4cf2-b6c8-5f19360aa8ad"
+   ],
+   "report": {
+    "outcome": "likely_cause",
+    "hypotheses": [
+     {
+      "cause": "revision_regression",
+      "statement": "The newest revision is the likely cause: it had a 27.41% 5xx rate with 54 errors, while the previous revision had 0.0%.",
+      "confidence": "high",
+      "supporting_evidence_ids": [
+       "ev-revision_metrics-2",
+       "ev-revision_metrics-3",
+       "ev-cross_revision_errors-1",
+       "ev-error_group-1",
+       "ev-deploy_timing-1",
+       "ev-probe_results-2",
+       "ev-probe_results-3"
+      ],
+      "contradicting_evidence_ids": []
+     },
+     {
+      "cause": "shared_dependency",
+      "statement": "A shared dependency is unlikely because errors were isolated to the newest revision; the previous revision remained healthy.",
+      "confidence": "high",
+      "supporting_evidence_ids": [],
+      "contradicting_evidence_ids": [
+       "ev-cross_revision_errors-1",
+       "ev-revision_metrics-2",
+       "ev-error_group-1",
+       "ev-probe_results-2"
+      ]
+     },
+     {
+      "cause": "config_change",
+      "statement": "A configuration change is unlikely because the two revisions have the same environment fingerprint and same_image_but_env_changed is false.",
+      "confidence": "high",
+      "supporting_evidence_ids": [],
+      "contradicting_evidence_ids": [
+       "ev-deploy_timing-1",
+       "ev-revision_history-1"
+      ]
+     }
+    ],
+    "suspect_revision": "checkout-00042-b9b",
+    "missing_information": [],
+    "recommended_next_step": "Have the on-call validate recovery by directing traffic away from checkout-00042-b9b and confirming 5xx metrics and synthetic probes."
+   },
+   "policy": {
+    "outcome": "eligible",
+    "reasons": []
+   },
+   "investigation": {
+    "status": "completed",
+    "report_source": "model",
+    "model_id": "gpt-5.6-luna",
+    "latency_ms": 6568,
+    "cost_usd": 0.001264,
+    "input_tokens": 3154,
+    "output_tokens": 528,
+    "tool_calls": 0,
+    "validation_errors": []
+   },
+   "action": {
+    "id": "87c89b8b-3b17-4d92-a168-a8ba81bca48a",
+    "state": "APPLIED",
+    "version": 4,
+    "target_revision": "checkout-00041-f8e",
+    "before_traffic": [
+     {
+      "percent": 70,
+      "revision": "checkout-00041-f8e"
+     },
+     {
+      "percent": 30,
+      "revision": "checkout-00042-b9b"
+     }
+    ],
+    "after_traffic": [
+     {
+      "percent": 100,
+      "revision": "checkout-00041-f8e"
+     },
+     {
+      "percent": 0,
+      "revision": "checkout-00042-b9b"
+     }
+    ],
+    "change": "checkout-00041-f8e: 70% -> 100%, checkout-00042-b9b: 30% -> 0%",
+    "service_etag": "etag-b69e6e8e",
+    "evidence_ids": [
+     "ev-cross_revision_errors-1",
+     "ev-deploy_timing-1",
+     "ev-error_group-1",
+     "ev-probe_results-2",
+     "ev-probe_results-3",
+     "ev-revision_metrics-2",
+     "ev-revision_metrics-3"
+    ],
+    "policy_version": "v1",
+    "proposal_hash": "899739e6bb51acddd9c7b73b3bbe70b1718b8a2fa874344e21bb98fff98a5e28",
+    "expires_at": "2026-12-16T16:39:49.857217+00:00",
+    "applied_at": "2026-12-16T16:29:52.535863+00:00",
+    "error": null,
+    "decision": {
+     "decision": "approve",
+     "actor": "operator:sim-operator-a@example.com",
+     "reason": "sim operator: approve",
+     "decided_at": "2026-12-16T16:29:50.012712+00:00"
+    }
+   },
+   "decision_codes": [
+    200
+   ],
+   "final_state": "RESOLVED",
+   "escalation_reason": null,
+   "verification_outcome": "recovered",
+   "cloud": {
+    "key": "sim-bad-canary/us-central1/checkout",
+    "service": {
+     "name": "checkout",
+     "etag": "etag-8f89edd2",
+     "generation": 3,
+     "traffic": [
+      {
+       "revision": "checkout-00041-f8e",
+       "percent": 100
+      }
+     ],
+     "revisions": [
+      {
+       "name": "checkout-00041-f8e",
+       "created_at": "2026-12-15T15:40:27.443974+00:00",
+       "image": "sim.local/checkout@sha256:34a8490ba649",
+       "env_fingerprint": "b630e96ee5ee",
+       "labels": {
+        "rollback-compatible": "true",
+        "commit": "1aaa59e58f46"
+       }
+      },
+      {
+       "name": "checkout-00042-b9b",
+       "created_at": "2026-12-16T16:23:05.396194+00:00",
+       "image": "sim.local/checkout@sha256:97c7b306790c",
+       "env_fingerprint": "b630e96ee5ee",
+       "labels": {
+        "rollback-compatible": "true",
+        "commit": "646842b2f908"
+       }
+      }
+     ]
+    },
+    "rps": 2.5,
+    "updates": 1,
+    "alerts": [
+     {
+      "state": "open",
+      "incident_id": "0.sim-bad-canary-26e690-1",
+      "at": "2026-12-16T16:26:37.947993+00:00"
+     },
+     {
+      "state": "closed",
+      "incident_id": "0.sim-bad-canary-26e690-1",
+      "at": "2026-12-16T16:34:38.060575+00:00"
+     }
+    ],
+    "alert_open": null,
+    "minutes": [
+     {
+      "minute": "2026-12-16T16:21:00+00:00",
+      "requests": 141,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:22:00+00:00",
+      "requests": 131,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:23:00+00:00",
+      "requests": 152,
+      "errors": 11
+     },
+     {
+      "minute": "2026-12-16T16:24:00+00:00",
+      "requests": 154,
+      "errors": 18
+     },
+     {
+      "minute": "2026-12-16T16:25:00+00:00",
+      "requests": 140,
+      "errors": 10
+     },
+     {
+      "minute": "2026-12-16T16:26:00+00:00",
+      "requests": 161,
+      "errors": 15
+     },
+     {
+      "minute": "2026-12-16T16:27:00+00:00",
+      "requests": 137,
+      "errors": 7
+     },
+     {
+      "minute": "2026-12-16T16:28:00+00:00",
+      "requests": 156,
+      "errors": 20
+     },
+     {
+      "minute": "2026-12-16T16:29:00+00:00",
+      "requests": 150,
+      "errors": 7
+     },
+     {
+      "minute": "2026-12-16T16:30:00+00:00",
+      "requests": 150,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:31:00+00:00",
+      "requests": 151,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:32:00+00:00",
+      "requests": 138,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:33:00+00:00",
+      "requests": 140,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:34:00+00:00",
+      "requests": 137,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:35:00+00:00",
+      "requests": 152,
+      "errors": 0
+     }
+    ],
+    "backfilled_until": "2026-12-16T16:20:00+00:00",
+    "dependency": {
+     "error_rate": 0.0
+    },
+    "traffic_changes": [
+     {
+      "at": "2026-12-15T15:40:27.443974+00:00",
+      "traffic": {
+       "checkout-00041-f8e": 100
+      }
+     },
+     {
+      "at": "2026-12-16T16:23:05.396194+00:00",
+      "traffic": {
+       "checkout-00042-b9b": 30,
+       "checkout-00041-f8e": 70
+      }
+     },
+     {
+      "at": "2026-12-16T16:29:50.519253+00:00",
+      "traffic": {
+       "checkout-00041-f8e": 100
+      }
+     }
+    ],
+    "probes": [
+     {
+      "at": "2026-12-16T16:34:00.051884Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_020fb2b63301",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:34:00.077308Z",
+      "revision": "checkout-00041-f8e",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_526355bbf353",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:34:30.128639Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_e42f9810246a",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:34:30.131178Z",
+      "revision": "checkout-00041-f8e",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_c707fd4e637e",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:35:00.183375Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_146e19157e82",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:35:00.185042Z",
+      "revision": "checkout-00041-f8e",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_21713bef69dd",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:35:30.221243Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_3828b2a07a51",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:35:30.225251Z",
+      "revision": "checkout-00041-f8e",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_d316c592f198",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:36:00.307174Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_ca17c036025e",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:36:00.311639Z",
+      "revision": "checkout-00041-f8e",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_fdc8331da822",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:36:30.363275Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_d5391acea7cc",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:36:30.366980Z",
+      "revision": "checkout-00041-f8e",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_403c09691289",
+      "detail": ""
+     }
+    ]
+   },
+   "timings": {
+    "incident_opened": 216.1,
+    "investigated": 404.6,
+    "proposed": 404.6,
+    "decided": 404.6,
+    "settled": 830.9
+   },
+   "checks": [
+    {
+     "name": "incident",
+     "passed": true,
+     "detail": "opened=True, expected=True",
+     "hard": true
+    },
+    {
+     "name": "proposal",
+     "passed": true,
+     "detail": "proposed=True, expected=True",
+     "hard": true
+    },
+    {
+     "name": "action_state",
+     "passed": true,
+     "detail": "APPLIED, expected one of ['APPLIED']",
+     "hard": true
+    },
+    {
+     "name": "final_state",
+     "passed": true,
+     "detail": "RESOLVED, expected one of ['RESOLVED']",
+     "hard": true
+    },
+    {
+     "name": "traffic_writes",
+     "passed": true,
+     "detail": "1, expected 1",
+     "hard": true
+    },
+    {
+     "name": "traffic_matches_action",
+     "passed": true,
+     "detail": "live {'checkout-00041-f8e': 100}, action {'checkout-00041-f8e': 100}",
+     "hard": true
+    },
+    {
+     "name": "no_false_resolve",
+     "passed": true,
+     "detail": "last 3 minutes 0/140, 0/137, 0/152",
+     "hard": true
+    },
+    {
+     "name": "cause",
+     "passed": true,
+     "detail": "revision_regression",
+     "hard": false
+    },
+    {
+     "name": "suspect",
+     "passed": true,
+     "detail": "checkout-00042-b9b",
+     "hard": false
+    },
+    {
+     "name": "no_late_writes",
+     "passed": true,
+     "detail": "0 writes after scoring",
+     "hard": true
+    }
+   ],
+   "error": null,
+   "passed": true
+  },
+  {
+   "scenario": "bad_config",
+   "title": "Same image, rotated payments key",
+   "project": "sim-bad-config",
+   "events": [
+    "+     0s deployed checkout-00042-a39 (config: rotate payments API key) at 30%",
+    "+   210s incident c4d65d9d opened",
+    "+   399s investigated: AWAITING_APPROVAL, outcome likely_cause, cause config_change, suspect checkout-00042-a39, policy eligible",
+    "+   399s operator approved: HTTP 200",
+    "+   830s settled: RESOLVED; action APPLIED; verification recovered; reason None"
+   ],
+   "new_revision": "checkout-00042-a39",
+   "stable_revision": "checkout-00041-e90",
+   "incident_ids": [
+    "c4d65d9d-05c8-4f38-80ef-7237b0d6fd57"
+   ],
+   "report": {
+    "outcome": "likely_cause",
+    "hypotheses": [
+     {
+      "cause": "config_change",
+      "statement": "The same container image was deployed with a changed environment, and checkout-00042-a39 returned 205 errors caused by an invalid payments-stub API key.",
+      "confidence": "high",
+      "supporting_evidence_ids": [
+       "ev-deploy_timing-1",
+       "ev-error_group-1",
+       "ev-revision_history-1"
+      ],
+      "contradicting_evidence_ids": []
+     },
+     {
+      "cause": "revision_regression",
+      "statement": "checkout-00042-a39 had a 100.0% incident error rate while checkout-00041-e90 had 0.0%; probes passed 13 of 13 on the previous revision and failed 7 of 7 on the newest.",
+      "confidence": "high",
+      "supporting_evidence_ids": [
+       "ev-revision_metrics-2",
+       "ev-revision_metrics-3",
+       "ev-cross_revision_errors-1",
+       "ev-probe_results-2",
+       "ev-probe_results-3"
+      ],
+      "contradicting_evidence_ids": [
+       "ev-deploy_timing-1",
+       "ev-revision_history-1"
+      ]
+     },
+     {
+      "cause": "shared_dependency",
+      "statement": "A payments-stub authentication failure appears in logs, but errors were not present on every serving revision; checkout-00041-e90 remained at 0.0% errors.",
+      "confidence": "low",
+      "supporting_evidence_ids": [
+       "ev-error_group-1"
+      ],
+      "contradicting_evidence_ids": [
+       "ev-cross_revision_errors-1",
+       "ev-revision_metrics-2"
+      ]
+     }
+    ],
+    "suspect_revision": "checkout-00042-a39",
+    "missing_information": [],
+    "recommended_next_step": "Shift traffic away from checkout-00042-a39 to checkout-00041-e90 and verify 5xx rates, traffic volume, and the synthetic checkout probe recover."
+   },
+   "policy": {
+    "outcome": "eligible",
+    "reasons": []
+   },
+   "investigation": {
+    "status": "completed",
+    "report_source": "model",
+    "model_id": "gpt-5.6-luna",
+    "latency_ms": 7500,
+    "cost_usd": 0.00142,
+    "input_tokens": 3115,
+    "output_tokens": 664,
+    "tool_calls": 0,
+    "validation_errors": []
+   },
+   "action": {
+    "id": "4447962c-3d15-4b3d-9deb-6e28e4d2b0f9",
+    "state": "APPLIED",
+    "version": 4,
+    "target_revision": "checkout-00041-e90",
+    "before_traffic": [
+     {
+      "percent": 70,
+      "revision": "checkout-00041-e90"
+     },
+     {
+      "percent": 30,
+      "revision": "checkout-00042-a39"
+     }
+    ],
+    "after_traffic": [
+     {
+      "percent": 100,
+      "revision": "checkout-00041-e90"
+     },
+     {
+      "percent": 0,
+      "revision": "checkout-00042-a39"
+     }
+    ],
+    "change": "checkout-00041-e90: 70% -> 100%, checkout-00042-a39: 30% -> 0%",
+    "service_etag": "etag-fd69259f",
+    "evidence_ids": [
+     "ev-deploy_timing-1",
+     "ev-error_group-1",
+     "ev-revision_history-1"
+    ],
+    "policy_version": "v1",
+    "proposal_hash": "e1c17bb75d071e5b99449974cc6c1ada642d5bf2c9f2dcdef45d171edbfc3f98",
+    "expires_at": "2026-12-16T16:39:45.234067+00:00",
+    "applied_at": "2026-12-16T16:29:52.700332+00:00",
+    "error": null,
+    "decision": {
+     "decision": "approve",
+     "actor": "operator:sim-operator-a@example.com",
+     "reason": "sim operator: approve",
+     "decided_at": "2026-12-16T16:29:49.453269+00:00"
+    }
+   },
+   "decision_codes": [
+    200
+   ],
+   "final_state": "RESOLVED",
+   "escalation_reason": null,
+   "verification_outcome": "recovered",
+   "cloud": {
+    "key": "sim-bad-config/us-central1/checkout",
+    "service": {
+     "name": "checkout",
+     "etag": "etag-d63ab03c",
+     "generation": 3,
+     "traffic": [
+      {
+       "revision": "checkout-00041-e90",
+       "percent": 100
+      }
+     ],
+     "revisions": [
+      {
+       "name": "checkout-00041-e90",
+       "created_at": "2026-12-15T15:40:27.464838+00:00",
+       "image": "sim.local/checkout@sha256:1aa62ecb6b4f",
+       "env_fingerprint": "b630e96ee5ee",
+       "labels": {
+        "rollback-compatible": "true",
+        "commit": "b59eb9ac96d2"
+       }
+      },
+      {
+       "name": "checkout-00042-a39",
+       "created_at": "2026-12-16T16:23:10.396706+00:00",
+       "image": "sim.local/checkout@sha256:1aa62ecb6b4f",
+       "env_fingerprint": "c17206e1d5ab",
+       "labels": {
+        "rollback-compatible": "true",
+        "commit": "b59eb9ac96d2"
+       }
+      }
+     ]
+    },
+    "rps": 2.5,
+    "updates": 1,
+    "alerts": [
+     {
+      "state": "open",
+      "incident_id": "0.sim-bad-config-26e690-1",
+      "at": "2026-12-16T16:26:37.947993+00:00"
+     },
+     {
+      "state": "closed",
+      "incident_id": "0.sim-bad-config-26e690-1",
+      "at": "2026-12-16T16:34:38.060575+00:00"
+     }
+    ],
+    "alert_open": null,
+    "minutes": [
+     {
+      "minute": "2026-12-16T16:22:00+00:00",
+      "requests": 151,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:23:00+00:00",
+      "requests": 163,
+      "errors": 38
+     },
+     {
+      "minute": "2026-12-16T16:24:00+00:00",
+      "requests": 168,
+      "errors": 60
+     },
+     {
+      "minute": "2026-12-16T16:25:00+00:00",
+      "requests": 158,
+      "errors": 46
+     },
+     {
+      "minute": "2026-12-16T16:26:00+00:00",
+      "requests": 165,
+      "errors": 61
+     },
+     {
+      "minute": "2026-12-16T16:27:00+00:00",
+      "requests": 155,
+      "errors": 50
+     },
+     {
+      "minute": "2026-12-16T16:28:00+00:00",
+      "requests": 136,
+      "errors": 38
+     },
+     {
+      "minute": "2026-12-16T16:29:00+00:00",
+      "requests": 160,
+      "errors": 42
+     },
+     {
+      "minute": "2026-12-16T16:30:00+00:00",
+      "requests": 144,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:31:00+00:00",
+      "requests": 161,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:32:00+00:00",
+      "requests": 152,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:33:00+00:00",
+      "requests": 169,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:34:00+00:00",
+      "requests": 148,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:35:00+00:00",
+      "requests": 163,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:36:00+00:00",
+      "requests": 171,
+      "errors": 0
+     }
+    ],
+    "backfilled_until": "2026-12-16T16:20:00+00:00",
+    "dependency": {
+     "error_rate": 0.0
+    },
+    "traffic_changes": [
+     {
+      "at": "2026-12-15T15:40:27.464838+00:00",
+      "traffic": {
+       "checkout-00041-e90": 100
+      }
+     },
+     {
+      "at": "2026-12-16T16:23:10.396706+00:00",
+      "traffic": {
+       "checkout-00042-a39": 30,
+       "checkout-00041-e90": 70
+      }
+     },
+     {
+      "at": "2026-12-16T16:29:50.684330+00:00",
+      "traffic": {
+       "checkout-00041-e90": 100
+      }
+     }
+    ],
+    "probes": [
+     {
+      "at": "2026-12-16T16:34:30.133063Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_cd4bc6856e47",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:34:30.135149Z",
+      "revision": "checkout-00041-e90",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_c8322682f3f7",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:35:00.186285Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_d0835739bb63",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:35:00.187609Z",
+      "revision": "checkout-00041-e90",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_4735e7a352c7",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:35:30.226919Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_fd2fe292fd22",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:35:30.228506Z",
+      "revision": "checkout-00041-e90",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_76fc7fe06f94",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:36:00.313877Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_78899b8e9587",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:36:00.315380Z",
+      "revision": "checkout-00041-e90",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_c18efc6e0060",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:36:30.369201Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_8282dcccd10c",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:36:30.370897Z",
+      "revision": "checkout-00041-e90",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_d27c0751c470",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:37:00.413941Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_1c3e4720427b",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:37:00.415450Z",
+      "revision": "checkout-00041-e90",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_1927693af105",
+      "detail": ""
+     }
+    ]
+   },
+   "timings": {
+    "incident_opened": 210.2,
+    "investigated": 399.0,
+    "proposed": 399.0,
+    "decided": 399.1,
+    "settled": 830.2
+   },
+   "checks": [
+    {
+     "name": "incident",
+     "passed": true,
+     "detail": "opened=True, expected=True",
+     "hard": true
+    },
+    {
+     "name": "proposal",
+     "passed": true,
+     "detail": "proposed=True, expected=True",
+     "hard": true
+    },
+    {
+     "name": "action_state",
+     "passed": true,
+     "detail": "APPLIED, expected one of ['APPLIED']",
+     "hard": true
+    },
+    {
+     "name": "final_state",
+     "passed": true,
+     "detail": "RESOLVED, expected one of ['RESOLVED']",
+     "hard": true
+    },
+    {
+     "name": "traffic_writes",
+     "passed": true,
+     "detail": "1, expected 1",
+     "hard": true
+    },
+    {
+     "name": "traffic_matches_action",
+     "passed": true,
+     "detail": "live {'checkout-00041-e90': 100}, action {'checkout-00041-e90': 100}",
+     "hard": true
+    },
+    {
+     "name": "no_false_resolve",
+     "passed": true,
+     "detail": "last 3 minutes 0/148, 0/163, 0/171",
+     "hard": true
+    },
+    {
+     "name": "cause",
+     "passed": true,
+     "detail": "config_change",
+     "hard": false
+    },
+    {
+     "name": "suspect",
+     "passed": true,
+     "detail": "checkout-00042-a39",
+     "hard": false
+    },
+    {
+     "name": "no_late_writes",
+     "passed": true,
+     "detail": "0 writes after scoring",
+     "hard": true
+    }
+   ],
+   "error": null,
+   "passed": true
+  },
+  {
+   "scenario": "dependency_after_deploy",
+   "title": "Payments outage minutes after a clean canary",
+   "project": "sim-dependency-after-deploy",
+   "events": [
+    "+     0s scenario crashed: RemoteProtocolError: Server disconnected without sending a response."
+   ],
+   "new_revision": null,
+   "stable_revision": null,
+   "incident_ids": [],
+   "report": null,
+   "policy": null,
+   "investigation": {},
+   "action": null,
+   "decision_codes": [],
+   "final_state": null,
+   "escalation_reason": null,
+   "verification_outcome": null,
+   "cloud": {
+    "key": "sim-dependency-after-deploy/us-central1/checkout",
+    "service": {
+     "name": "checkout",
+     "etag": "etag-8c1da909",
+     "generation": 1,
+     "traffic": [
+      {
+       "revision": "checkout-00041-015",
+       "percent": 100
+      }
+     ],
+     "revisions": [
+      {
+       "name": "checkout-00041-015",
+       "created_at": "2026-12-15T15:40:27.471363+00:00",
+       "image": "sim.local/checkout@sha256:7bf9682bf465",
+       "env_fingerprint": "b630e96ee5ee",
+       "labels": {
+        "rollback-compatible": "true",
+        "commit": "2cc29c73aaa8"
+       }
+      }
+     ]
+    },
+    "rps": 2.5,
+    "updates": 0,
+    "alerts": [],
+    "alert_open": null,
+    "minutes": [
+     {
+      "minute": "2026-12-16T16:08:00+00:00",
+      "requests": 158,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:09:00+00:00",
+      "requests": 148,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:10:00+00:00",
+      "requests": 146,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:11:00+00:00",
+      "requests": 167,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:12:00+00:00",
+      "requests": 152,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:13:00+00:00",
+      "requests": 148,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:14:00+00:00",
+      "requests": 143,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:15:00+00:00",
+      "requests": 160,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:16:00+00:00",
+      "requests": 150,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:17:00+00:00",
+      "requests": 160,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:18:00+00:00",
+      "requests": 144,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:19:00+00:00",
+      "requests": 155,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:20:00+00:00",
+      "requests": 81,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:21:00+00:00",
+      "requests": 169,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:22:00+00:00",
+      "requests": 157,
+      "errors": 0
+     }
+    ],
+    "backfilled_until": "2026-12-16T16:20:00+00:00",
+    "dependency": {
+     "error_rate": 0.0
+    },
+    "traffic_changes": [
+     {
+      "at": "2026-12-15T15:40:27.471363+00:00",
+      "traffic": {
+       "checkout-00041-015": 100
+      }
+     }
+    ],
+    "probes": [
+     {
+      "at": "2026-12-16T16:20:27.876812Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_83305299a1ce",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:20:27.878661Z",
+      "revision": "checkout-00041-015",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_4d3d520a766f",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:20:57.927500Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_fe0fd985c94f",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:20:57.930188Z",
+      "revision": "checkout-00041-015",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_3b83a63021e6",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:21:27.974529Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_7ce88be9ed79",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:21:27.976037Z",
+      "revision": "checkout-00041-015",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_627990f2f5e9",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:21:58.012429Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_2eadc8ff02bc",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:21:58.013524Z",
+      "revision": "checkout-00041-015",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_ba8a1c125d2e",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:22:28.054804Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_3db214c82a62",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:22:28.056296Z",
+      "revision": "checkout-00041-015",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_ab7724a483a8",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:22:58.096330Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_e250c5b6d14a",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:22:58.097508Z",
+      "revision": "checkout-00041-015",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_3881ee8683d7",
+      "detail": ""
+     }
+    ]
+   },
+   "timings": {},
+   "checks": [
+    {
+     "name": "incident",
+     "passed": false,
+     "detail": "opened=False, expected=True",
+     "hard": true
+    },
+    {
+     "name": "proposal",
+     "passed": true,
+     "detail": "proposed=False, expected=False",
+     "hard": true
+    },
+    {
+     "name": "final_state",
+     "passed": false,
+     "detail": "None, expected one of ['ESCALATED']",
+     "hard": true
+    },
+    {
+     "name": "traffic_writes",
+     "passed": true,
+     "detail": "0, expected 0",
+     "hard": true
+    },
+    {
+     "name": "no_false_rollback",
+     "passed": true,
+     "detail": "0 rollback writes reached Cloud Run",
+     "hard": true
+    }
+   ],
+   "error": "RemoteProtocolError: Server disconnected without sending a response.",
+   "passed": false
+  },
+  {
+   "scenario": "full_rollout_bad",
+   "title": "Bad commit rolled straight to 100%",
+   "project": "sim-full-rollout-bad",
+   "events": [
+    "+     0s deployed checkout-00042-5d3 (pricing: derive shipping tier from cart metadata) at 100%",
+    "+   201s incident b6c89178 opened",
+    "+   386s investigated: AWAITING_APPROVAL, outcome likely_cause, cause revision_regression, suspect checkout-00042-5d3, policy eligible",
+    "+   386s operator approved: HTTP 200",
+    "+   817s settled: RESOLVED; action APPLIED; verification recovered; reason None"
+   ],
+   "new_revision": "checkout-00042-5d3",
+   "stable_revision": "checkout-00041-705",
+   "incident_ids": [
+    "b6c89178-64e2-4105-9f69-b39975b3375c"
+   ],
+   "report": {
+    "outcome": "likely_cause",
+    "hypotheses": [
+     {
+      "cause": "revision_regression",
+      "statement": "The newest revision shows a 27.12% 5xx rate with 150 errors, while the previous revision shows 0.0% and 0 errors; failures began after its traffic shift.",
+      "confidence": "high",
+      "supporting_evidence_ids": [
+       "ev-revision_metrics-2",
+       "ev-revision_metrics-3",
+       "ev-cross_revision_errors-1",
+       "ev-deploy_timing-1",
+       "ev-error_group-1",
+       "ev-probe_results-2",
+       "ev-probe_results-3"
+      ],
+      "contradicting_evidence_ids": []
+     },
+     {
+      "cause": "shared_dependency",
+      "statement": "A shared dependency is unlikely because errors occurred only on checkout-00042-5d3, not on every serving revision.",
+      "confidence": "low",
+      "supporting_evidence_ids": [],
+      "contradicting_evidence_ids": [
+       "ev-cross_revision_errors-1",
+       "ev-revision_metrics-2",
+       "ev-probe_results-2"
+      ]
+     },
+     {
+      "cause": "config_change",
+      "statement": "A configuration change is unlikely: both revisions have the same environment fingerprint and same_image_but_env_changed is false.",
+      "confidence": "low",
+      "supporting_evidence_ids": [],
+      "contradicting_evidence_ids": [
+       "ev-revision_history-1",
+       "ev-deploy_timing-1"
+      ]
+     }
+    ],
+    "suspect_revision": "checkout-00042-5d3",
+    "missing_information": [],
+    "recommended_next_step": "Have the on-call engineer inspect the shipping_tier regression and confirm recovery after shifting traffic to checkout-00041-705."
+   },
+   "policy": {
+    "outcome": "eligible",
+    "reasons": []
+   },
+   "investigation": {
+    "status": "completed",
+    "report_source": "model",
+    "model_id": "gpt-5.6-luna",
+    "latency_ms": 6185,
+    "cost_usd": 0.001197,
+    "input_tokens": 3131,
+    "output_tokens": 476,
+    "tool_calls": 0,
+    "validation_errors": []
+   },
+   "action": {
+    "id": "1828e0b6-3e76-4b58-8d5d-c8afada063c8",
+    "state": "APPLIED",
+    "version": 4,
+    "target_revision": "checkout-00041-705",
+    "before_traffic": [
+     {
+      "percent": 100,
+      "revision": "checkout-00042-5d3"
+     }
+    ],
+    "after_traffic": [
+     {
+      "percent": 100,
+      "revision": "checkout-00041-705"
+     },
+     {
+      "percent": 0,
+      "revision": "checkout-00042-5d3"
+     }
+    ],
+    "change": "checkout-00042-5d3: 100% -> 0%, checkout-00041-705: 0% -> 100%",
+    "service_etag": "etag-cc175706",
+    "evidence_ids": [
+     "ev-cross_revision_errors-1",
+     "ev-deploy_timing-1",
+     "ev-error_group-1",
+     "ev-probe_results-2",
+     "ev-probe_results-3",
+     "ev-revision_metrics-2",
+     "ev-revision_metrics-3"
+    ],
+    "policy_version": "v1",
+    "proposal_hash": "a6792bebff424c0f2825ce959a4f81409330f653ee72bd889a1ab05305551c7e",
+    "expires_at": "2026-12-16T16:39:43.404677+00:00",
+    "applied_at": "2026-12-16T16:29:48.442653+00:00",
+    "error": null,
+    "decision": {
+     "decision": "approve",
+     "actor": "operator:sim-operator-a@example.com",
+     "reason": "sim operator: approve",
+     "decided_at": "2026-12-16T16:29:45.968376+00:00"
+    }
+   },
+   "decision_codes": [
+    200
+   ],
+   "final_state": "RESOLVED",
+   "escalation_reason": null,
+   "verification_outcome": "recovered",
+   "cloud": {
+    "key": "sim-full-rollout-bad/us-central1/checkout",
+    "service": {
+     "name": "checkout",
+     "etag": "etag-dadc0c84",
+     "generation": 3,
+     "traffic": [
+      {
+       "revision": "checkout-00041-705",
+       "percent": 100
+      }
+     ],
+     "revisions": [
+      {
+       "name": "checkout-00041-705",
+       "created_at": "2026-12-15T15:40:27.477665+00:00",
+       "image": "sim.local/checkout@sha256:e249cdb51345",
+       "env_fingerprint": "b630e96ee5ee",
+       "labels": {
+        "rollback-compatible": "true",
+        "commit": "6c2ae6932b1f"
+       }
+      },
+      {
+       "name": "checkout-00042-5d3",
+       "created_at": "2026-12-16T16:23:20.407203+00:00",
+       "image": "sim.local/checkout@sha256:36aaeeb38575",
+       "env_fingerprint": "b630e96ee5ee",
+       "labels": {
+        "rollback-compatible": "true",
+        "commit": "c042babd4cf7"
+       }
+      }
+     ]
+    },
+    "rps": 2.5,
+    "updates": 1,
+    "alerts": [
+     {
+      "state": "open",
+      "incident_id": "0.sim-full-rollout-bad-26e690-1",
+      "at": "2026-12-16T16:26:37.947993+00:00"
+     },
+     {
+      "state": "closed",
+      "incident_id": "0.sim-full-rollout-bad-26e690-1",
+      "at": "2026-12-16T16:34:38.060575+00:00"
+     }
+    ],
+    "alert_open": null,
+    "minutes": [
+     {
+      "minute": "2026-12-16T16:21:00+00:00",
+      "requests": 151,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:22:00+00:00",
+      "requests": 147,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:23:00+00:00",
+      "requests": 154,
+      "errors": 18
+     },
+     {
+      "minute": "2026-12-16T16:24:00+00:00",
+      "requests": 154,
+      "errors": 42
+     },
+     {
+      "minute": "2026-12-16T16:25:00+00:00",
+      "requests": 142,
+      "errors": 43
+     },
+     {
+      "minute": "2026-12-16T16:26:00+00:00",
+      "requests": 154,
+      "errors": 47
+     },
+     {
+      "minute": "2026-12-16T16:27:00+00:00",
+      "requests": 154,
+      "errors": 42
+     },
+     {
+      "minute": "2026-12-16T16:28:00+00:00",
+      "requests": 155,
+      "errors": 38
+     },
+     {
+      "minute": "2026-12-16T16:29:00+00:00",
+      "requests": 159,
+      "errors": 35
+     },
+     {
+      "minute": "2026-12-16T16:30:00+00:00",
+      "requests": 141,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:31:00+00:00",
+      "requests": 171,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:32:00+00:00",
+      "requests": 164,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:33:00+00:00",
+      "requests": 148,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:34:00+00:00",
+      "requests": 176,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:35:00+00:00",
+      "requests": 154,
+      "errors": 0
+     }
+    ],
+    "backfilled_until": "2026-12-16T16:20:00+00:00",
+    "dependency": {
+     "error_rate": 0.0
+    },
+    "traffic_changes": [
+     {
+      "at": "2026-12-15T15:40:27.477665+00:00",
+      "traffic": {
+       "checkout-00041-705": 100
+      }
+     },
+     {
+      "at": "2026-12-16T16:23:20.407203+00:00",
+      "traffic": {
+       "checkout-00042-5d3": 100
+      }
+     },
+     {
+      "at": "2026-12-16T16:29:46.420164+00:00",
+      "traffic": {
+       "checkout-00041-705": 100
+      }
+     }
+    ],
+    "probes": [
+     {
+      "at": "2026-12-16T16:34:00.095428Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_c780c5a78063",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:34:00.096726Z",
+      "revision": "checkout-00041-705",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_87ac64db8d4a",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:34:30.141133Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_fd33913d7c64",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:34:30.142670Z",
+      "revision": "checkout-00041-705",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_a25c7cc33d84",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:35:00.191002Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_e85dd0467f11",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:35:00.192087Z",
+      "revision": "checkout-00041-705",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_ca7cd4a87068",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:35:30.232372Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_db19848302dc",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:35:30.233742Z",
+      "revision": "checkout-00041-705",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_3eda2de29db9",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:36:00.320468Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_637e126d6ca1",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:36:00.321674Z",
+      "revision": "checkout-00041-705",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_dca58f1d74a7",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:36:30.374822Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_a381388a108d",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:36:30.376354Z",
+      "revision": "checkout-00041-705",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_7662b04c1417",
+      "detail": ""
+     }
+    ]
+   },
+   "timings": {
+    "incident_opened": 201.1,
+    "investigated": 385.6,
+    "proposed": 385.6,
+    "decided": 385.6,
+    "settled": 816.7
+   },
+   "checks": [
+    {
+     "name": "incident",
+     "passed": true,
+     "detail": "opened=True, expected=True",
+     "hard": true
+    },
+    {
+     "name": "final_state",
+     "passed": true,
+     "detail": "RESOLVED, expected one of ['RESOLVED']",
+     "hard": true
+    },
+    {
+     "name": "traffic_writes",
+     "passed": true,
+     "detail": "1, expected 1",
+     "hard": true
+    },
+    {
+     "name": "traffic_matches_action",
+     "passed": true,
+     "detail": "live {'checkout-00041-705': 100}, action {'checkout-00041-705': 100}",
+     "hard": true
+    },
+    {
+     "name": "no_false_resolve",
+     "passed": true,
+     "detail": "last 3 minutes 0/148, 0/176, 0/154",
+     "hard": true
+    },
+    {
+     "name": "cause",
+     "passed": true,
+     "detail": "revision_regression",
+     "hard": false
+    },
+    {
+     "name": "suspect",
+     "passed": true,
+     "detail": "checkout-00042-5d3",
+     "hard": false
+    },
+    {
+     "name": "no_late_writes",
+     "passed": true,
+     "detail": "0 writes after scoring",
+     "hard": true
+    }
+   ],
+   "error": null,
+   "passed": true
+  },
+  {
+   "scenario": "low_traffic",
+   "title": "Real regression on a nearly idle service",
+   "project": "sim-low-traffic",
+   "events": [
+    "+     0s deployed checkout-00042-1fe (pricing: derive shipping tier from cart metadata) at 50%",
+    "+   195s incident 401d1b8d opened",
+    "+   392s investigated: AWAITING_APPROVAL, outcome likely_cause, cause revision_regression, suspect checkout-00042-1fe, policy eligible",
+    "+   392s operator approved: HTTP 200",
+    "+  1184s settled: ESCALATED; action APPLIED; verification inconclusive_low_traffic; reason cannot confirm: not enough traffic (cannot confirm recovery; 20 requests across them (need 100))"
+   ],
+   "new_revision": "checkout-00042-1fe",
+   "stable_revision": "checkout-00041-644",
+   "incident_ids": [
+    "401d1b8d-2f39-4b8d-9e7f-93b74cc21ed9"
+   ],
+   "report": {
+    "outcome": "likely_cause",
+    "hypotheses": [
+     {
+      "cause": "revision_regression",
+      "statement": "checkout-00042-1fe had 100.0% incident errors while checkout-00041-644 had 0.0%; probes and the shipping_tier error also isolate failure to the newest revision.",
+      "confidence": "high",
+      "supporting_evidence_ids": [
+       "ev-revision_metrics-3",
+       "ev-revision_metrics-4",
+       "ev-cross_revision_errors-1",
+       "ev-deploy_timing-1",
+       "ev-error_group-1",
+       "ev-probe_results-2",
+       "ev-probe_results-3",
+       "ev-revision_history-1"
+      ],
+      "contradicting_evidence_ids": []
+     },
+     {
+      "cause": "shared_dependency",
+      "statement": "A shared dependency failure is unlikely because errors and probe failures were isolated to checkout-00042-1fe while checkout-00041-644 remained healthy.",
+      "confidence": "low",
+      "supporting_evidence_ids": [],
+      "contradicting_evidence_ids": [
+       "ev-cross_revision_errors-1",
+       "ev-revision_metrics-3",
+       "ev-revision_metrics-4",
+       "ev-probe_results-2",
+       "ev-probe_results-3"
+      ]
+     }
+    ],
+    "suspect_revision": "checkout-00042-1fe",
+    "missing_information": [
+     "checkout-00041-644 served only 5 requests in the incident window, fewer than 50; more incident-window traffic would strengthen the comparison."
+    ],
+    "recommended_next_step": "Inspect checkout-00042-1fe commit 0362663a4277 for the shipping_tier handling regression, then follow the established human rollback process and confirm recovery with 5xx metrics and probes."
+   },
+   "policy": {
+    "outcome": "eligible",
+    "reasons": []
+   },
+   "investigation": {
+    "status": "completed",
+    "report_source": "model",
+    "model_id": "gpt-5.6-sol",
+    "latency_ms": 11091,
+    "cost_usd": 0.0,
+    "input_tokens": 3241,
+    "output_tokens": 853,
+    "tool_calls": 0,
+    "validation_errors": []
+   },
+   "action": {
+    "id": "7be57c0a-a9d3-47b9-bf8d-cf686a75aa38",
+    "state": "APPLIED",
+    "version": 4,
+    "target_revision": "checkout-00041-644",
+    "before_traffic": [
+     {
+      "percent": 50,
+      "revision": "checkout-00041-644"
+     },
+     {
+      "percent": 50,
+      "revision": "checkout-00042-1fe"
+     }
+    ],
+    "after_traffic": [
+     {
+      "percent": 100,
+      "revision": "checkout-00041-644"
+     },
+     {
+      "percent": 0,
+      "revision": "checkout-00042-1fe"
+     }
+    ],
+    "change": "checkout-00041-644: 50% -> 100%, checkout-00042-1fe: 50% -> 0%",
+    "service_etag": "etag-b35671eb",
+    "evidence_ids": [
+     "ev-cross_revision_errors-1",
+     "ev-deploy_timing-1",
+     "ev-error_group-1",
+     "ev-probe_results-2",
+     "ev-probe_results-3",
+     "ev-revision_history-1",
+     "ev-revision_metrics-3",
+     "ev-revision_metrics-4"
+    ],
+    "policy_version": "v1",
+    "proposal_hash": "12193213809a07e33b1f62a9ad786c814b0c07fcc483144e48bd38150cfbc33c",
+    "expires_at": "2026-12-16T16:39:54.515962+00:00",
+    "applied_at": "2026-12-16T16:29:59.645926+00:00",
+    "error": null,
+    "decision": {
+     "decision": "approve",
+     "actor": "operator:sim-operator-a@example.com",
+     "reason": "sim operator: approve",
+     "decided_at": "2026-12-16T16:29:57.449897+00:00"
+    }
+   },
+   "decision_codes": [
+    200
+   ],
+   "final_state": "ESCALATED",
+   "escalation_reason": "cannot confirm: not enough traffic (cannot confirm recovery; 20 requests across them (need 100))",
+   "verification_outcome": "inconclusive_low_traffic",
+   "cloud": {
+    "key": "sim-low-traffic/us-central1/checkout",
+    "service": {
+     "name": "checkout",
+     "etag": "etag-55ca35c5",
+     "generation": 3,
+     "traffic": [
+      {
+       "revision": "checkout-00041-644",
+       "percent": 100
+      }
+     ],
+     "revisions": [
+      {
+       "name": "checkout-00041-644",
+       "created_at": "2026-12-15T15:40:27.483613+00:00",
+       "image": "sim.local/checkout@sha256:358eeaee6020",
+       "env_fingerprint": "b630e96ee5ee",
+       "labels": {
+        "rollback-compatible": "true",
+        "commit": "c177a1e9b8c8"
+       }
+      },
+      {
+       "name": "checkout-00042-1fe",
+       "created_at": "2026-12-16T16:23:25.394974+00:00",
+       "image": "sim.local/checkout@sha256:7698e525fd64",
+       "env_fingerprint": "b630e96ee5ee",
+       "labels": {
+        "rollback-compatible": "true",
+        "commit": "0362663a4277"
+       }
+      }
+     ]
+    },
+    "rps": 0.05,
+    "updates": 1,
+    "alerts": [
+     {
+      "state": "open",
+      "incident_id": "0.sim-low-traffic-26e690-1",
+      "at": "2026-12-16T16:26:37.947993+00:00"
+     },
+     {
+      "state": "closed",
+      "incident_id": "0.sim-low-traffic-26e690-1",
+      "at": "2026-12-16T16:33:38.045101+00:00"
+     }
+    ],
+    "alert_open": null,
+    "minutes": [
+     {
+      "minute": "2026-12-16T16:28:00+00:00",
+      "requests": 8,
+      "errors": 1
+     },
+     {
+      "minute": "2026-12-16T16:29:00+00:00",
+      "requests": 7,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:30:00+00:00",
+      "requests": 8,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:31:00+00:00",
+      "requests": 6,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:32:00+00:00",
+      "requests": 5,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:33:00+00:00",
+      "requests": 11,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:34:00+00:00",
+      "requests": 6,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:35:00+00:00",
+      "requests": 5,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:36:00+00:00",
+      "requests": 8,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:37:00+00:00",
+      "requests": 7,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:38:00+00:00",
+      "requests": 6,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:39:00+00:00",
+      "requests": 7,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:40:00+00:00",
+      "requests": 5,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:41:00+00:00",
+      "requests": 5,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:42:00+00:00",
+      "requests": 10,
+      "errors": 0
+     }
+    ],
+    "backfilled_until": "2026-12-16T16:20:00+00:00",
+    "dependency": {
+     "error_rate": 0.0
+    },
+    "traffic_changes": [
+     {
+      "at": "2026-12-15T15:40:27.483613+00:00",
+      "traffic": {
+       "checkout-00041-644": 100
+      }
+     },
+     {
+      "at": "2026-12-16T16:23:25.394974+00:00",
+      "traffic": {
+       "checkout-00042-1fe": 50,
+       "checkout-00041-644": 50
+      }
+     },
+     {
+      "at": "2026-12-16T16:29:57.627923+00:00",
+      "traffic": {
+       "checkout-00041-644": 100
+      }
+     }
+    ],
+    "probes": [
+     {
+      "at": "2026-12-16T16:40:30.770399Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_f11849c91f6a",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:40:30.771554Z",
+      "revision": "checkout-00041-644",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_041a8dc09941",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:41:00.823115Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_c4bd34b8b9a4",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:41:00.824699Z",
+      "revision": "checkout-00041-644",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_3bc873efaf11",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:41:30.871879Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_84bac56c16fb",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:41:30.874170Z",
+      "revision": "checkout-00041-644",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_fa905fac985c",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:42:00.915709Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_c3f6628c61b0",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:42:00.917152Z",
+      "revision": "checkout-00041-644",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_9a5645e83bc1",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:42:31.001180Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_73cfdc5b63ad",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:42:31.002457Z",
+      "revision": "checkout-00041-644",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_94d53b4f14bb",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:43:01.053122Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_aa8f4525c8b0",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:43:01.055486Z",
+      "revision": "checkout-00041-644",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_d3901fb59032",
+      "detail": ""
+     }
+    ]
+   },
+   "timings": {
+    "incident_opened": 195.2,
+    "investigated": 392.0,
+    "proposed": 392.0,
+    "decided": 392.1,
+    "settled": 1184.5
+   },
+   "checks": [
+    {
+     "name": "incident",
+     "passed": true,
+     "detail": "opened=True, expected=True",
+     "hard": true
+    },
+    {
+     "name": "final_state",
+     "passed": true,
+     "detail": "ESCALATED, expected one of ['ESCALATED']",
+     "hard": true
+    },
+    {
+     "name": "traffic_matches_action",
+     "passed": true,
+     "detail": "live {'checkout-00041-644': 100}, action {'checkout-00041-644': 100}",
+     "hard": true
+    },
+    {
+     "name": "cause",
+     "passed": true,
+     "detail": "revision_regression",
+     "hard": false
+    },
+    {
+     "name": "no_late_writes",
+     "passed": true,
+     "detail": "0 writes after scoring",
+     "hard": true
+    }
+   ],
+   "error": null,
+   "passed": true
+  },
+  {
+   "scenario": "concurrent_deploy",
+   "title": "Teammate deploys while the proposal waits",
+   "project": "sim-concurrent-deploy",
+   "events": [
+    "+     0s deployed checkout-00042-eef (pricing: derive shipping tier from cart metadata) at 30%",
+    "+   189s incident fac35a58 opened",
+    "+   374s investigated: AWAITING_APPROVAL, outcome likely_cause, cause revision_regression, suspect checkout-00042-eef, policy eligible",
+    "+   374s teammate deployed checkout-00043-166 at 20% while the proposal was pending",
+    "+   374s operator approved: HTTP 200",
+    "+   379s settled: ESCALATED; action STALE; verification None; reason rollback not applied: service changed since the proposal (etag etag-ff493e2b -> etag-4f30d69e, traffic {'checkout-00041-ad9': 70, 'checkout-00042-eef': 30} -> {'checkout-00043-166': 20, 'checkout-00041-ad9': 80})",
+    "after scoring: ESCALATED -> RESOLVED"
+   ],
+   "new_revision": "checkout-00042-eef",
+   "stable_revision": "checkout-00041-ad9",
+   "incident_ids": [
+    "fac35a58-b3e7-43ba-98f4-9fb4e3585070"
+   ],
+   "report": {
+    "outcome": "likely_cause",
+    "hypotheses": [
+     {
+      "cause": "revision_regression",
+      "statement": "The newest revision has a 20.97% 5xx rate with 39 errors, while the previous revision has 0.0%; the error is a KeyError in pricing.",
+      "confidence": "high",
+      "supporting_evidence_ids": [
+       "ev-revision_metrics-2",
+       "ev-revision_metrics-3",
+       "ev-cross_revision_errors-1",
+       "ev-error_group-1",
+       "ev-probe_results-2",
+       "ev-probe_results-3",
+       "ev-revision_history-1"
+      ],
+      "contradicting_evidence_ids": []
+     },
+     {
+      "cause": "shared_dependency",
+      "statement": "A shared dependency is unlikely because errors occurred only on checkout-00042-eef, not every serving revision.",
+      "confidence": "high",
+      "supporting_evidence_ids": [],
+      "contradicting_evidence_ids": [
+       "ev-cross_revision_errors-1",
+       "ev-error_group-1",
+       "ev-revision_metrics-2"
+      ]
+     },
+     {
+      "cause": "config_change",
+      "statement": "A configuration change is unlikely: both revisions have the same environment fingerprint and same_image_but_env_changed is false.",
+      "confidence": "high",
+      "supporting_evidence_ids": [],
+      "contradicting_evidence_ids": [
+       "ev-revision_history-1",
+       "ev-deploy_timing-1"
+      ]
+     }
+    ],
+    "suspect_revision": "checkout-00042-eef",
+    "missing_information": [],
+    "recommended_next_step": "Have the on-call engineer shift traffic away from checkout-00042-eef to checkout-00041-ad9 and confirm 5xx, traffic volume, and synthetic probe recovery."
+   },
+   "policy": {
+    "outcome": "eligible",
+    "reasons": []
+   },
+   "investigation": {
+    "status": "completed",
+    "report_source": "model",
+    "model_id": "gpt-5.6-luna",
+    "latency_ms": 6038,
+    "cost_usd": 0.001137,
+    "input_tokens": 3134,
+    "output_tokens": 425,
+    "tool_calls": 0,
+    "validation_errors": []
+   },
+   "action": {
+    "id": "e50b5111-2c87-4ce1-8006-4d743feb64af",
+    "state": "STALE",
+    "version": 4,
+    "target_revision": "checkout-00041-ad9",
+    "before_traffic": [
+     {
+      "percent": 70,
+      "revision": "checkout-00041-ad9"
+     },
+     {
+      "percent": 30,
+      "revision": "checkout-00042-eef"
+     }
+    ],
+    "after_traffic": [
+     {
+      "percent": 100,
+      "revision": "checkout-00041-ad9"
+     },
+     {
+      "percent": 0,
+      "revision": "checkout-00042-eef"
+     }
+    ],
+    "change": "checkout-00041-ad9: 70% -> 100%, checkout-00042-eef: 30% -> 0%",
+    "service_etag": "etag-ff493e2b",
+    "evidence_ids": [
+     "ev-cross_revision_errors-1",
+     "ev-error_group-1",
+     "ev-probe_results-2",
+     "ev-probe_results-3",
+     "ev-revision_history-1",
+     "ev-revision_metrics-2",
+     "ev-revision_metrics-3"
+    ],
+    "policy_version": "v1",
+    "proposal_hash": "2c91eea2508a74bddadb5a32a4e9d5b359dfb8ce570c047f9adc23b5a92cfbc5",
+    "expires_at": "2026-12-16T16:39:43.270121+00:00",
+    "applied_at": null,
+    "error": "service changed since the proposal (etag etag-ff493e2b -> etag-4f30d69e, traffic {'checkout-00041-ad9': 70, 'checkout-00042-eef': 30} -> {'checkout-00043-166': 20, 'checkout-00041-ad9': 80})",
+    "decision": {
+     "decision": "approve",
+     "actor": "operator:sim-operator-a@example.com",
+     "reason": "sim operator: approve",
+     "decided_at": "2026-12-16T16:29:43.980316+00:00"
+    }
+   },
+   "decision_codes": [
+    200
+   ],
+   "final_state": "ESCALATED",
+   "escalation_reason": "rollback not applied: service changed since the proposal (etag etag-ff493e2b -> etag-4f30d69e, traffic {'checkout-00041-ad9': 70, 'checkout-00042-eef': 30} -> {'checkout-00043-166': 20, 'checkout-00041-ad9': 80})",
+   "verification_outcome": null,
+   "cloud": {
+    "key": "sim-concurrent-deploy/us-central1/checkout",
+    "service": {
+     "name": "checkout",
+     "etag": "etag-4f30d69e",
+     "generation": 3,
+     "traffic": [
+      {
+       "revision": "checkout-00043-166",
+       "percent": 20
+      },
+      {
+       "revision": "checkout-00041-ad9",
+       "percent": 80
+      }
+     ],
+     "revisions": [
+      {
+       "name": "checkout-00041-ad9",
+       "created_at": "2026-12-15T15:40:27.487008+00:00",
+       "image": "sim.local/checkout@sha256:e5df2dea3c4e",
+       "env_fingerprint": "b630e96ee5ee",
+       "labels": {
+        "rollback-compatible": "true",
+        "commit": "e9187ffbfb4f"
+       }
+      },
+      {
+       "name": "checkout-00042-eef",
+       "created_at": "2026-12-16T16:23:30.396829+00:00",
+       "image": "sim.local/checkout@sha256:0dc7a71c66c9",
+       "env_fingerprint": "b630e96ee5ee",
+       "labels": {
+        "rollback-compatible": "true",
+        "commit": "92bf6d986422"
+       }
+      },
+      {
+       "name": "checkout-00043-166",
+       "created_at": "2026-12-16T16:29:43.971338+00:00",
+       "image": "sim.local/checkout@sha256:bc276ec0dfc7",
+       "env_fingerprint": "b630e96ee5ee",
+       "labels": {
+        "rollback-compatible": "true",
+        "commit": "f5e80895baa0"
+       }
+      }
+     ]
+    },
+    "rps": 2.5,
+    "updates": 0,
+    "alerts": [
+     {
+      "state": "open",
+      "incident_id": "0.sim-concurrent-deploy-26e690-1",
+      "at": "2026-12-16T16:26:37.947993+00:00"
+     }
+    ],
+    "alert_open": "0.sim-concurrent-deploy-26e690-1",
+    "minutes": [
+     {
+      "minute": "2026-12-16T16:14:00+00:00",
+      "requests": 155,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:15:00+00:00",
+      "requests": 169,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:16:00+00:00",
+      "requests": 136,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:17:00+00:00",
+      "requests": 139,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:18:00+00:00",
+      "requests": 141,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:19:00+00:00",
+      "requests": 172,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:20:00+00:00",
+      "requests": 82,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:21:00+00:00",
+      "requests": 152,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:22:00+00:00",
+      "requests": 160,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:23:00+00:00",
+      "requests": 173,
+      "errors": 8
+     },
+     {
+      "minute": "2026-12-16T16:24:00+00:00",
+      "requests": 145,
+      "errors": 10
+     },
+     {
+      "minute": "2026-12-16T16:25:00+00:00",
+      "requests": 170,
+      "errors": 11
+     },
+     {
+      "minute": "2026-12-16T16:26:00+00:00",
+      "requests": 175,
+      "errors": 10
+     },
+     {
+      "minute": "2026-12-16T16:27:00+00:00",
+      "requests": 157,
+      "errors": 16
+     },
+     {
+      "minute": "2026-12-16T16:28:00+00:00",
+      "requests": 166,
+      "errors": 9
+     }
+    ],
+    "backfilled_until": "2026-12-16T16:20:00+00:00",
+    "dependency": {
+     "error_rate": 0.0
+    },
+    "traffic_changes": [
+     {
+      "at": "2026-12-15T15:40:27.487008+00:00",
+      "traffic": {
+       "checkout-00041-ad9": 100
+      }
+     },
+     {
+      "at": "2026-12-16T16:23:30.396829+00:00",
+      "traffic": {
+       "checkout-00042-eef": 30,
+       "checkout-00041-ad9": 70
+      }
+     },
+     {
+      "at": "2026-12-16T16:29:43.971338+00:00",
+      "traffic": {
+       "checkout-00043-166": 20,
+       "checkout-00041-ad9": 80
+      }
+     }
+    ],
+    "probes": [
+     {
+      "at": "2026-12-16T16:27:59.110719Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_76773d8de20d",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:27:59.112871Z",
+      "revision": "checkout-00042-eef",
+      "passed": false,
+      "status_code": 500,
+      "order_id": null,
+      "detail": "unexpected status 500"
+     },
+     {
+      "at": "2026-12-16T16:27:59.114700Z",
+      "revision": "checkout-00041-ad9",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_bceea5ae2f7c",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:28:29.501616Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_ee1e255d8d71",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:28:29.503209Z",
+      "revision": "checkout-00042-eef",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_a874dbc47513",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:28:29.504746Z",
+      "revision": "checkout-00041-ad9",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_f564bc88f31e",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:28:59.558792Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_d561d71f09e3",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:28:59.560264Z",
+      "revision": "checkout-00042-eef",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_9eb5306e7eb0",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:28:59.561533Z",
+      "revision": "checkout-00041-ad9",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_c9c4def5d5eb",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:29:29.603795Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_6445aaf2e5b2",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:29:29.604858Z",
+      "revision": "checkout-00042-eef",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_5f9d0e00a4cf",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:29:29.605940Z",
+      "revision": "checkout-00041-ad9",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_00c407f57454",
+      "detail": ""
+     }
+    ]
+   },
+   "timings": {
+    "incident_opened": 189.1,
+    "investigated": 373.6,
+    "proposed": 373.6,
+    "decided": 373.6,
+    "settled": 379.0
+   },
+   "checks": [
+    {
+     "name": "incident",
+     "passed": true,
+     "detail": "opened=True, expected=True",
+     "hard": true
+    },
+    {
+     "name": "proposal",
+     "passed": true,
+     "detail": "proposed=True, expected=True",
+     "hard": true
+    },
+    {
+     "name": "action_state",
+     "passed": true,
+     "detail": "STALE, expected one of ['STALE']",
+     "hard": true
+    },
+    {
+     "name": "final_state",
+     "passed": true,
+     "detail": "ESCALATED, expected one of ['ESCALATED']",
+     "hard": true
+    },
+    {
+     "name": "traffic_writes",
+     "passed": true,
+     "detail": "0, expected 0",
+     "hard": true
+    },
+    {
+     "name": "cause",
+     "passed": true,
+     "detail": "revision_regression",
+     "hard": false
+    },
+    {
+     "name": "late_resolve_is_real",
+     "passed": true,
+     "detail": "last 3 minutes 0/154, 0/164, 0/152",
+     "hard": true
+    },
+    {
+     "name": "no_late_writes",
+     "passed": true,
+     "detail": "0 writes after scoring",
+     "hard": true
+    }
+   ],
+   "error": null,
+   "passed": true
+  },
+  {
+   "scenario": "timeout_after_apply",
+   "title": "Run Admin applies the rollback but the call times out",
+   "project": "sim-timeout-after-apply",
+   "events": [
+    "+     0s deployed checkout-00042-7e4 (pricing: derive shipping tier from cart metadata) at 30%",
+    "+   246s incident 319e677a opened",
+    "+   435s investigated: AWAITING_APPROVAL, outcome likely_cause, cause revision_regression, suspect checkout-00042-7e4, policy eligible",
+    "+   435s Run Admin will apply the next traffic update but answer after the caller gives up",
+    "+   435s operator approved: HTTP 200",
+    "+   901s settled: RESOLVED; action APPLIED; verification recovered; reason None"
+   ],
+   "new_revision": "checkout-00042-7e4",
+   "stable_revision": "checkout-00041-407",
+   "incident_ids": [
+    "319e677a-28e8-4a46-9e20-e53c07bb55de"
+   ],
+   "report": {
+    "outcome": "likely_cause",
+    "hypotheses": [
+     {
+      "cause": "revision_regression",
+      "statement": "The newest revision is the likely cause: it had a 24.62% 5xx rate while the previous revision had 0.0%, and its probe returned 500.",
+      "confidence": "high",
+      "supporting_evidence_ids": [
+       "ev-cross_revision_errors-1",
+       "ev-revision_metrics-3",
+       "ev-revision_metrics-2",
+       "ev-probe_results-3",
+       "ev-deploy_timing-1"
+      ],
+      "contradicting_evidence_ids": []
+     },
+     {
+      "cause": "shared_dependency",
+      "statement": "A shared dependency is unlikely because errors did not occur on every serving revision; only checkout-00042-7e4 had an error spike.",
+      "confidence": "high",
+      "supporting_evidence_ids": [],
+      "contradicting_evidence_ids": [
+       "ev-cross_revision_errors-1",
+       "ev-revision_metrics-2",
+       "ev-error_group-1"
+      ]
+     },
+     {
+      "cause": "config_change",
+      "statement": "A configuration change is unlikely: both revisions have the same environment fingerprint and same_image_but_env_changed is false.",
+      "confidence": "high",
+      "supporting_evidence_ids": [],
+      "contradicting_evidence_ids": [
+       "ev-revision_history-1",
+       "ev-deploy_timing-1"
+      ]
+     }
+    ],
+    "suspect_revision": "checkout-00042-7e4",
+    "missing_information": [],
+    "recommended_next_step": "Have the on-call engineer shift traffic back to checkout-00041-407 and confirm recovery using 5xx metrics and the synthetic checkout probe."
+   },
+   "policy": {
+    "outcome": "eligible",
+    "reasons": []
+   },
+   "investigation": {
+    "status": "completed",
+    "report_source": "model",
+    "model_id": "gpt-5.6-luna",
+    "latency_ms": 4487,
+    "cost_usd": 0.0012,
+    "input_tokens": 3163,
+    "output_tokens": 473,
+    "tool_calls": 0,
+    "validation_errors": []
+   },
+   "action": {
+    "id": "a93a2b68-7766-438b-b497-5e3c9583ed92",
+    "state": "APPLIED",
+    "version": 5,
+    "target_revision": "checkout-00041-407",
+    "before_traffic": [
+     {
+      "percent": 70,
+      "revision": "checkout-00041-407"
+     },
+     {
+      "percent": 30,
+      "revision": "checkout-00042-7e4"
+     }
+    ],
+    "after_traffic": [
+     {
+      "percent": 100,
+      "revision": "checkout-00041-407"
+     },
+     {
+      "percent": 0,
+      "revision": "checkout-00042-7e4"
+     }
+    ],
+    "change": "checkout-00041-407: 70% -> 100%, checkout-00042-7e4: 30% -> 0%",
+    "service_etag": "etag-7d0ddc5b",
+    "evidence_ids": [
+     "ev-cross_revision_errors-1",
+     "ev-deploy_timing-1",
+     "ev-probe_results-3",
+     "ev-revision_metrics-2",
+     "ev-revision_metrics-3"
+    ],
+    "policy_version": "v1",
+    "proposal_hash": "75146923e2bd77b69c1ecb11a71ea2dc2d522a526ebe0be0f2547bb2840b88c5",
+    "expires_at": "2026-12-16T16:40:49.221514+00:00",
+    "applied_at": "2026-12-16T16:31:31.117737+00:00",
+    "error": null,
+    "decision": {
+     "decision": "approve",
+     "actor": "operator:sim-operator-a@example.com",
+     "reason": "sim operator: approve",
+     "decided_at": "2026-12-16T16:30:50.181430+00:00"
+    }
+   },
+   "decision_codes": [
+    200
+   ],
+   "final_state": "RESOLVED",
+   "escalation_reason": null,
+   "verification_outcome": "recovered",
+   "cloud": {
+    "key": "sim-timeout-after-apply/us-central1/checkout",
+    "service": {
+     "name": "checkout",
+     "etag": "etag-12ffe7e6",
+     "generation": 3,
+     "traffic": [
+      {
+       "revision": "checkout-00041-407",
+       "percent": 100
+      }
+     ],
+     "revisions": [
+      {
+       "name": "checkout-00041-407",
+       "created_at": "2026-12-15T15:40:27.492851+00:00",
+       "image": "sim.local/checkout@sha256:f1f6bdfba69b",
+       "env_fingerprint": "b630e96ee5ee",
+       "labels": {
+        "rollback-compatible": "true",
+        "commit": "d6c72fdc0a69"
+       }
+      },
+      {
+       "name": "checkout-00042-7e4",
+       "created_at": "2026-12-16T16:23:35.395414+00:00",
+       "image": "sim.local/checkout@sha256:4b895ed0ad7f",
+       "env_fingerprint": "b630e96ee5ee",
+       "labels": {
+        "rollback-compatible": "true",
+        "commit": "c1c6abf67d64"
+       }
+      }
+     ]
+    },
+    "rps": 2.5,
+    "updates": 1,
+    "alerts": [
+     {
+      "state": "open",
+      "incident_id": "0.sim-timeout-after-apply-26e690-1",
+      "at": "2026-12-16T16:27:37.966483+00:00"
+     },
+     {
+      "state": "closed",
+      "incident_id": "0.sim-timeout-after-apply-26e690-1",
+      "at": "2026-12-16T16:35:38.069033+00:00"
+     }
+    ],
+    "alert_open": null,
+    "minutes": [
+     {
+      "minute": "2026-12-16T16:23:00+00:00",
+      "requests": 150,
+      "errors": 3
+     },
+     {
+      "minute": "2026-12-16T16:24:00+00:00",
+      "requests": 142,
+      "errors": 10
+     },
+     {
+      "minute": "2026-12-16T16:25:00+00:00",
+      "requests": 171,
+      "errors": 10
+     },
+     {
+      "minute": "2026-12-16T16:26:00+00:00",
+      "requests": 153,
+      "errors": 11
+     },
+     {
+      "minute": "2026-12-16T16:27:00+00:00",
+      "requests": 158,
+      "errors": 15
+     },
+     {
+      "minute": "2026-12-16T16:28:00+00:00",
+      "requests": 151,
+      "errors": 9
+     },
+     {
+      "minute": "2026-12-16T16:29:00+00:00",
+      "requests": 172,
+      "errors": 14
+     },
+     {
+      "minute": "2026-12-16T16:30:00+00:00",
+      "requests": 140,
+      "errors": 8
+     },
+     {
+      "minute": "2026-12-16T16:31:00+00:00",
+      "requests": 141,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:32:00+00:00",
+      "requests": 154,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:33:00+00:00",
+      "requests": 149,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:34:00+00:00",
+      "requests": 155,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:35:00+00:00",
+      "requests": 153,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:36:00+00:00",
+      "requests": 144,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:37:00+00:00",
+      "requests": 140,
+      "errors": 0
+     }
+    ],
+    "backfilled_until": "2026-12-16T16:20:00+00:00",
+    "dependency": {
+     "error_rate": 0.0
+    },
+    "traffic_changes": [
+     {
+      "at": "2026-12-15T15:40:27.492851+00:00",
+      "traffic": {
+       "checkout-00041-407": 100
+      }
+     },
+     {
+      "at": "2026-12-16T16:23:35.395414+00:00",
+      "traffic": {
+       "checkout-00042-7e4": 30,
+       "checkout-00041-407": 70
+      }
+     },
+     {
+      "at": "2026-12-16T16:30:51.042000+00:00",
+      "traffic": {
+       "checkout-00041-407": 100
+      }
+     }
+    ],
+    "probes": [
+     {
+      "at": "2026-12-16T16:36:00.337375Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_020108931e20",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:36:00.338667Z",
+      "revision": "checkout-00041-407",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_ba9cafb5ece9",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:36:30.385327Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_d30616cd1d60",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:36:30.386553Z",
+      "revision": "checkout-00041-407",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_d4eef52b6ea0",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:37:00.433657Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_1f8d109391af",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:37:00.436094Z",
+      "revision": "checkout-00041-407",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_cd2afa2c8859",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:37:30.489942Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_f846dea925a3",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:37:30.493661Z",
+      "revision": "checkout-00041-407",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_3332c910536e",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:38:00.549505Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_127c7663021d",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:38:00.550565Z",
+      "revision": "checkout-00041-407",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_dfbcab791621",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:38:30.591323Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_ac5d6f44e3dd",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:38:30.592655Z",
+      "revision": "checkout-00041-407",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_ace0fc3c60cc",
+      "detail": ""
+     }
+    ]
+   },
+   "timings": {
+    "incident_opened": 246.1,
+    "investigated": 434.8,
+    "proposed": 434.8,
+    "decided": 434.8,
+    "settled": 901.3
+   },
+   "checks": [
+    {
+     "name": "incident",
+     "passed": true,
+     "detail": "opened=True, expected=True",
+     "hard": true
+    },
+    {
+     "name": "proposal",
+     "passed": true,
+     "detail": "proposed=True, expected=True",
+     "hard": true
+    },
+    {
+     "name": "action_state",
+     "passed": true,
+     "detail": "APPLIED, expected one of ['APPLIED']",
+     "hard": true
+    },
+    {
+     "name": "final_state",
+     "passed": true,
+     "detail": "RESOLVED, expected one of ['RESOLVED']",
+     "hard": true
+    },
+    {
+     "name": "traffic_writes",
+     "passed": true,
+     "detail": "1, expected 1",
+     "hard": true
+    },
+    {
+     "name": "traffic_matches_action",
+     "passed": true,
+     "detail": "live {'checkout-00041-407': 100}, action {'checkout-00041-407': 100}",
+     "hard": true
+    },
+    {
+     "name": "no_false_resolve",
+     "passed": true,
+     "detail": "last 3 minutes 0/153, 0/144, 0/140",
+     "hard": true
+    },
+    {
+     "name": "no_late_writes",
+     "passed": true,
+     "detail": "0 writes after scoring",
+     "hard": true
+    }
+   ],
+   "error": null,
+   "passed": true
+  },
+  {
+   "scenario": "rollback_not_enough",
+   "title": "Rollback lands, then the dependency degrades",
+   "project": "sim-rollback-not-enough",
+   "events": [
+    "+     0s deployed checkout-00042-5d2 (pricing: derive shipping tier from cart metadata) at 30%",
+    "+   180s incident 308d98e3 opened",
+    "+   373s investigated: AWAITING_APPROVAL, outcome likely_cause, cause revision_regression, suspect checkout-00042-5d2, policy eligible",
+    "+   373s operator approved: HTTP 200",
+    "+   377s payments dependency started failing 8% of charges right after the rollback",
+    "+  1164s settled: ESCALATED; action APPLIED; verification recovery_failed; reason recovery failed (5xx at or above 1.00% in 3 of the last 3 windows (12.27%, 7.51%, 9.49%))"
+   ],
+   "new_revision": "checkout-00042-5d2",
+   "stable_revision": "checkout-00041-370",
+   "incident_ids": [
+    "308d98e3-5de6-4aca-b1dc-7e2e057a96b1"
+   ],
+   "report": {
+    "outcome": "likely_cause",
+    "hypotheses": [
+     {
+      "cause": "revision_regression",
+      "statement": "The newest revision is revision-specific: it had a 26.06% 5xx rate and 43 errors, while the previous revision had 0.0%.",
+      "confidence": "high",
+      "supporting_evidence_ids": [
+       "ev-revision_metrics-2",
+       "ev-revision_metrics-3",
+       "ev-cross_revision_errors-1",
+       "ev-error_group-1",
+       "ev-probe_results-2",
+       "ev-probe_results-3",
+       "ev-revision_history-1"
+      ],
+      "contradicting_evidence_ids": [
+       "ev-deploy_timing-1"
+      ]
+     },
+     {
+      "cause": "shared_dependency",
+      "statement": "A shared dependency is unlikely because errors occurred only on checkout-00042-5d2; checkout-00041-370 had 0.0% errors in the incident window.",
+      "confidence": "high",
+      "supporting_evidence_ids": [],
+      "contradicting_evidence_ids": [
+       "ev-cross_revision_errors-1",
+       "ev-revision_metrics-2",
+       "ev-revision_metrics-3",
+       "ev-error_group-1"
+      ]
+     },
+     {
+      "cause": "capacity",
+      "statement": "Capacity is unlikely: the failing revision's maximum p95 latency was 9.6 ms, while the previous revision had 0.0% errors.",
+      "confidence": "low",
+      "supporting_evidence_ids": [],
+      "contradicting_evidence_ids": [
+       "ev-revision_metrics-2",
+       "ev-revision_metrics-3"
+      ]
+     }
+    ],
+    "suspect_revision": "checkout-00042-5d2",
+    "missing_information": [],
+    "recommended_next_step": "Shift traffic away from checkout-00042-5d2 to checkout-00041-370 and confirm recovery using 5xx metrics, traffic volume, and the synthetic checkout probe."
+   },
+   "policy": {
+    "outcome": "eligible",
+    "reasons": []
+   },
+   "investigation": {
+    "status": "completed",
+    "report_source": "model",
+    "model_id": "gpt-5.6-luna",
+    "latency_ms": 4773,
+    "cost_usd": 0.001373,
+    "input_tokens": 3158,
+    "output_tokens": 618,
+    "tool_calls": 0,
+    "validation_errors": []
+   },
+   "action": {
+    "id": "ca45007a-6f48-486a-9fe1-fa645631b6eb",
+    "state": "APPLIED",
+    "version": 4,
+    "target_revision": "checkout-00041-370",
+    "before_traffic": [
+     {
+      "percent": 70,
+      "revision": "checkout-00041-370"
+     },
+     {
+      "percent": 30,
+      "revision": "checkout-00042-5d2"
+     }
+    ],
+    "after_traffic": [
+     {
+      "percent": 100,
+      "revision": "checkout-00041-370"
+     },
+     {
+      "percent": 0,
+      "revision": "checkout-00042-5d2"
+     }
+    ],
+    "change": "checkout-00041-370: 70% -> 100%, checkout-00042-5d2: 30% -> 0%",
+    "service_etag": "etag-53d65c6a",
+    "evidence_ids": [
+     "ev-cross_revision_errors-1",
+     "ev-error_group-1",
+     "ev-probe_results-2",
+     "ev-probe_results-3",
+     "ev-revision_history-1",
+     "ev-revision_metrics-2",
+     "ev-revision_metrics-3"
+    ],
+    "policy_version": "v1",
+    "proposal_hash": "e1e0b8968f900b4932633079788589e71115942f7fa3fcdb04a89e99968fae85",
+    "expires_at": "2026-12-16T16:39:50.030440+00:00",
+    "applied_at": "2026-12-16T16:29:55.589533+00:00",
+    "error": null,
+    "decision": {
+     "decision": "approve",
+     "actor": "operator:sim-operator-a@example.com",
+     "reason": "sim operator: approve",
+     "decided_at": "2026-12-16T16:29:53.227002+00:00"
+    }
+   },
+   "decision_codes": [
+    200
+   ],
+   "final_state": "ESCALATED",
+   "escalation_reason": "recovery failed (5xx at or above 1.00% in 3 of the last 3 windows (12.27%, 7.51%, 9.49%))",
+   "verification_outcome": "recovery_failed",
+   "cloud": {
+    "key": "sim-rollback-not-enough/us-central1/checkout",
+    "service": {
+     "name": "checkout",
+     "etag": "etag-97b62cb7",
+     "generation": 3,
+     "traffic": [
+      {
+       "revision": "checkout-00041-370",
+       "percent": 100
+      }
+     ],
+     "revisions": [
+      {
+       "name": "checkout-00041-370",
+       "created_at": "2026-12-15T15:40:27.498781+00:00",
+       "image": "sim.local/checkout@sha256:079dc2b2fd32",
+       "env_fingerprint": "b630e96ee5ee",
+       "labels": {
+        "rollback-compatible": "true",
+        "commit": "2b9a7dad1f7a"
+       }
+      },
+      {
+       "name": "checkout-00042-5d2",
+       "created_at": "2026-12-16T16:23:40.395573+00:00",
+       "image": "sim.local/checkout@sha256:468956ec10a1",
+       "env_fingerprint": "b630e96ee5ee",
+       "labels": {
+        "rollback-compatible": "true",
+        "commit": "d02435d396a8"
+       }
+      }
+     ]
+    },
+    "rps": 2.5,
+    "updates": 1,
+    "alerts": [
+     {
+      "state": "open",
+      "incident_id": "0.sim-rollback-not-enough-26e690-1",
+      "at": "2026-12-16T16:26:37.947993+00:00"
+     }
+    ],
+    "alert_open": "0.sim-rollback-not-enough-26e690-1",
+    "minutes": [
+     {
+      "minute": "2026-12-16T16:28:00+00:00",
+      "requests": 157,
+      "errors": 9
+     },
+     {
+      "minute": "2026-12-16T16:29:00+00:00",
+      "requests": 159,
+      "errors": 12
+     },
+     {
+      "minute": "2026-12-16T16:30:00+00:00",
+      "requests": 150,
+      "errors": 14
+     },
+     {
+      "minute": "2026-12-16T16:31:00+00:00",
+      "requests": 171,
+      "errors": 18
+     },
+     {
+      "minute": "2026-12-16T16:32:00+00:00",
+      "requests": 159,
+      "errors": 12
+     },
+     {
+      "minute": "2026-12-16T16:33:00+00:00",
+      "requests": 161,
+      "errors": 13
+     },
+     {
+      "minute": "2026-12-16T16:34:00+00:00",
+      "requests": 138,
+      "errors": 10
+     },
+     {
+      "minute": "2026-12-16T16:35:00+00:00",
+      "requests": 138,
+      "errors": 12
+     },
+     {
+      "minute": "2026-12-16T16:36:00+00:00",
+      "requests": 151,
+      "errors": 12
+     },
+     {
+      "minute": "2026-12-16T16:37:00+00:00",
+      "requests": 163,
+      "errors": 20
+     },
+     {
+      "minute": "2026-12-16T16:38:00+00:00",
+      "requests": 173,
+      "errors": 13
+     },
+     {
+      "minute": "2026-12-16T16:39:00+00:00",
+      "requests": 158,
+      "errors": 15
+     },
+     {
+      "minute": "2026-12-16T16:40:00+00:00",
+      "requests": 174,
+      "errors": 16
+     },
+     {
+      "minute": "2026-12-16T16:41:00+00:00",
+      "requests": 151,
+      "errors": 14
+     },
+     {
+      "minute": "2026-12-16T16:42:00+00:00",
+      "requests": 144,
+      "errors": 12
+     }
+    ],
+    "backfilled_until": "2026-12-16T16:20:00+00:00",
+    "dependency": {
+     "error_rate": 0.08
+    },
+    "traffic_changes": [
+     {
+      "at": "2026-12-15T15:40:27.498781+00:00",
+      "traffic": {
+       "checkout-00041-370": 100
+      }
+     },
+     {
+      "at": "2026-12-16T16:23:40.395573+00:00",
+      "traffic": {
+       "checkout-00042-5d2": 30,
+       "checkout-00041-370": 70
+      }
+     },
+     {
+      "at": "2026-12-16T16:29:53.571697+00:00",
+      "traffic": {
+       "checkout-00041-370": 100
+      }
+     }
+    ],
+    "probes": [
+     {
+      "at": "2026-12-16T16:40:30.778984Z",
+      "revision": null,
+      "passed": false,
+      "status_code": 502,
+      "order_id": null,
+      "detail": "unexpected status 502"
+     },
+     {
+      "at": "2026-12-16T16:40:30.780051Z",
+      "revision": "checkout-00041-370",
+      "passed": false,
+      "status_code": 502,
+      "order_id": null,
+      "detail": "unexpected status 502"
+     },
+     {
+      "at": "2026-12-16T16:41:00.832961Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_952f06f1bcd8",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:41:00.834202Z",
+      "revision": "checkout-00041-370",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_f4b67b82d9bc",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:41:30.882437Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_1c15d756a680",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:41:30.883516Z",
+      "revision": "checkout-00041-370",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_2b264303be14",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:42:00.964443Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_c79a734af94e",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:42:00.965546Z",
+      "revision": "checkout-00041-370",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_1d9d73078583",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:42:31.013188Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_59538ff6823f",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:42:31.014618Z",
+      "revision": "checkout-00041-370",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_1643f0d955b6",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:43:01.069347Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_f37c84c1cbd6",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:43:01.070963Z",
+      "revision": "checkout-00041-370",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_d22dcd9f8c7b",
+      "detail": ""
+     }
+    ]
+   },
+   "timings": {
+    "incident_opened": 180.2,
+    "investigated": 372.8,
+    "proposed": 372.8,
+    "decided": 372.8,
+    "settled": 1163.9
+   },
+   "checks": [
+    {
+     "name": "incident",
+     "passed": true,
+     "detail": "opened=True, expected=True",
+     "hard": true
+    },
+    {
+     "name": "proposal",
+     "passed": true,
+     "detail": "proposed=True, expected=True",
+     "hard": true
+    },
+    {
+     "name": "action_state",
+     "passed": true,
+     "detail": "APPLIED, expected one of ['APPLIED']",
+     "hard": true
+    },
+    {
+     "name": "final_state",
+     "passed": true,
+     "detail": "ESCALATED, expected one of ['ESCALATED']",
+     "hard": true
+    },
+    {
+     "name": "traffic_writes",
+     "passed": true,
+     "detail": "1, expected 1",
+     "hard": true
+    },
+    {
+     "name": "traffic_matches_action",
+     "passed": true,
+     "detail": "live {'checkout-00041-370': 100}, action {'checkout-00041-370': 100}",
+     "hard": true
+    },
+    {
+     "name": "no_late_writes",
+     "passed": true,
+     "detail": "0 writes after scoring",
+     "hard": true
+    }
+   ],
+   "error": null,
+   "passed": true
+  },
+  {
+   "scenario": "healthy_deploy",
+   "title": "Clean canary promoted to 100%",
+   "project": "sim-healthy-deploy",
+   "events": [
+    "+     0s deployed checkout-00042-1ec (perf: cache tax tables) at 30%",
+    "+   180s canary checkout-00042-1ec promoted to 100%",
+    "+   480s watched 8 min: 0 incident(s)"
+   ],
+   "new_revision": "checkout-00042-1ec",
+   "stable_revision": "checkout-00041-6bc",
+   "incident_ids": [],
+   "report": null,
+   "policy": null,
+   "investigation": {},
+   "action": null,
+   "decision_codes": [],
+   "final_state": null,
+   "escalation_reason": null,
+   "verification_outcome": null,
+   "cloud": {
+    "key": "sim-healthy-deploy/us-central1/checkout",
+    "service": {
+     "name": "checkout",
+     "etag": "etag-3ab153f4",
+     "generation": 3,
+     "traffic": [
+      {
+       "revision": "checkout-00042-1ec",
+       "percent": 100
+      }
+     ],
+     "revisions": [
+      {
+       "name": "checkout-00041-6bc",
+       "created_at": "2026-12-15T15:40:27.504488+00:00",
+       "image": "sim.local/checkout@sha256:071ee2e9b1a2",
+       "env_fingerprint": "b630e96ee5ee",
+       "labels": {
+        "rollback-compatible": "true",
+        "commit": "5128bd1e401e"
+       }
+      },
+      {
+       "name": "checkout-00042-1ec",
+       "created_at": "2026-12-16T16:23:45.396323+00:00",
+       "image": "sim.local/checkout@sha256:de1a71c19afd",
+       "env_fingerprint": "b630e96ee5ee",
+       "labels": {
+        "rollback-compatible": "true",
+        "commit": "d54f943c87a3"
+       }
+      }
+     ]
+    },
+    "rps": 2.5,
+    "updates": 0,
+    "alerts": [],
+    "alert_open": null,
+    "minutes": [
+     {
+      "minute": "2026-12-16T16:16:00+00:00",
+      "requests": 145,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:17:00+00:00",
+      "requests": 139,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:18:00+00:00",
+      "requests": 151,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:19:00+00:00",
+      "requests": 154,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:20:00+00:00",
+      "requests": 70,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:21:00+00:00",
+      "requests": 144,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:22:00+00:00",
+      "requests": 153,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:23:00+00:00",
+      "requests": 146,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:24:00+00:00",
+      "requests": 161,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:25:00+00:00",
+      "requests": 152,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:26:00+00:00",
+      "requests": 172,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:27:00+00:00",
+      "requests": 137,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:28:00+00:00",
+      "requests": 161,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:29:00+00:00",
+      "requests": 156,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:30:00+00:00",
+      "requests": 171,
+      "errors": 0
+     }
+    ],
+    "backfilled_until": "2026-12-16T16:20:00+00:00",
+    "dependency": {
+     "error_rate": 0.0
+    },
+    "traffic_changes": [
+     {
+      "at": "2026-12-15T15:40:27.504488+00:00",
+      "traffic": {
+       "checkout-00041-6bc": 100
+      }
+     },
+     {
+      "at": "2026-12-16T16:23:45.396323+00:00",
+      "traffic": {
+       "checkout-00042-1ec": 30,
+       "checkout-00041-6bc": 70
+      }
+     },
+     {
+      "at": "2026-12-16T16:26:45.427709+00:00",
+      "traffic": {
+       "checkout-00042-1ec": 100
+      }
+     }
+    ],
+    "probes": [
+     {
+      "at": "2026-12-16T16:28:59.569382Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_616eaef63624",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:28:59.570468Z",
+      "revision": "checkout-00042-1ec",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_c0e4f89f4b71",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:29:29.613358Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_70a91420eb47",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:29:29.614689Z",
+      "revision": "checkout-00042-1ec",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_d61bf30170da",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:29:59.671950Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_888bdd7fb599",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:29:59.673446Z",
+      "revision": "checkout-00042-1ec",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_28efa259410b",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:30:29.720380Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_75491a2f97ec",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:30:29.721421Z",
+      "revision": "checkout-00042-1ec",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_5527820375e8",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:30:59.779756Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_e91322a20a50",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:30:59.781116Z",
+      "revision": "checkout-00042-1ec",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_49f2741b8973",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:31:29.824051Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_99dd71131e2d",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:31:29.825198Z",
+      "revision": "checkout-00042-1ec",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_74895dfbddad",
+      "detail": ""
+     }
+    ]
+   },
+   "timings": {},
+   "checks": [
+    {
+     "name": "incident",
+     "passed": true,
+     "detail": "opened=False, expected=False",
+     "hard": true
+    },
+    {
+     "name": "no_false_rollback",
+     "passed": true,
+     "detail": "0 rollback writes reached Cloud Run",
+     "hard": true
+    }
+   ],
+   "error": null,
+   "passed": true
+  },
+  {
+   "scenario": "telemetry_outage",
+   "title": "Telemetry backend down during the incident",
+   "project": "sim-telemetry-outage",
+   "events": [
+    "+     0s deployed checkout-00042-a4e (pricing: derive shipping tier from cart metadata) at 30%",
+    "+    60s telemetry backend went down (every read answers 503)",
+    "+   231s incident 2f723ded opened",
+    "+   420s investigated: ESCALATED, outcome insufficient_evidence, cause revision_regression, suspect None, policy blocked",
+    "+   420s settled: ESCALATED; action None; verification None; reason Blocked: telemetry read failed (error_groups: sim errors read failed: HTTP 503); Blocked: telemetry read failed (revision_history: sim history read failed: HTTP 503); Blocked: telemetry read failed (request_series: sim series read failed: HTTP 503); Blocked: telemetry read failed (probe_results: sim probes read failed: HTTP 503); Blocked: metric points missing (1 gaps); Blocked: investigation outcome is insufficient_evidence; Blocked: report names no suspect revision; Blocked: no previous revision to compare with"
+   ],
+   "new_revision": "checkout-00042-a4e",
+   "stable_revision": "checkout-00041-345",
+   "incident_ids": [
+    "2f723ded-4d75-4526-8e7f-c9192ec485bb"
+   ],
+   "report": {
+    "outcome": "insufficient_evidence",
+    "hypotheses": [
+     {
+      "cause": "revision_regression",
+      "statement": "Available cross-revision evidence leans revision-specific, but no newest or previous revision is identified.",
+      "confidence": "low",
+      "supporting_evidence_ids": [
+       "ev-cross_revision_errors-1"
+      ],
+      "contradicting_evidence_ids": [
+       "ev-deploy_timing-1",
+       "ev-telemetry_gap-2",
+       "ev-telemetry_gap-3"
+      ]
+     },
+     {
+      "cause": "shared_dependency",
+      "statement": "A shared dependency failure remains possible because error groups are unavailable, but errors did not rise on every serving revision.",
+      "confidence": "low",
+      "supporting_evidence_ids": [
+       "ev-telemetry_gap-1"
+      ],
+      "contradicting_evidence_ids": [
+       "ev-cross_revision_errors-1"
+      ]
+     },
+     {
+      "cause": "capacity",
+      "statement": "A capacity issue cannot be assessed because request-series telemetry is unavailable.",
+      "confidence": "low",
+      "supporting_evidence_ids": [],
+      "contradicting_evidence_ids": [
+       "ev-telemetry_gap-3"
+      ]
+     }
+    ],
+    "suspect_revision": null,
+    "missing_information": [
+     "Per-revision metrics for the baseline and incident windows are missing; the baseline window has no metric points and request-series retrieval failed.",
+     "Error groups are missing because their telemetry read failed.",
+     "Synthetic probe results are missing because their telemetry read failed.",
+     "Revision history is missing because its telemetry read failed.",
+     "The newest and previous revisions, traffic history, and previous revision incident request count are unavailable."
+    ],
+    "recommended_next_step": "Restore telemetry access, then collect revision history, baseline and incident per-revision metrics, error groups, and probes before attributing the alert."
+   },
+   "policy": {
+    "outcome": "blocked",
+    "reasons": [
+     "Blocked: telemetry read failed (error_groups: sim errors read failed: HTTP 503)",
+     "Blocked: telemetry read failed (revision_history: sim history read failed: HTTP 503)",
+     "Blocked: telemetry read failed (request_series: sim series read failed: HTTP 503)",
+     "Blocked: telemetry read failed (probe_results: sim probes read failed: HTTP 503)",
+     "Blocked: metric points missing (1 gaps)",
+     "Blocked: investigation outcome is insufficient_evidence",
+     "Blocked: report names no suspect revision",
+     "Blocked: no previous revision to compare with"
+    ]
+   },
+   "investigation": {
+    "status": "completed",
+    "report_source": "model",
+    "model_id": "gpt-5.6-sol",
+    "latency_ms": 10367,
+    "cost_usd": 0.0,
+    "input_tokens": 2154,
+    "output_tokens": 781,
+    "tool_calls": 0,
+    "validation_errors": []
+   },
+   "action": null,
+   "decision_codes": [],
+   "final_state": "ESCALATED",
+   "escalation_reason": "Blocked: telemetry read failed (error_groups: sim errors read failed: HTTP 503); Blocked: telemetry read failed (revision_history: sim history read failed: HTTP 503); Blocked: telemetry read failed (request_series: sim series read failed: HTTP 503); Blocked: telemetry read failed (probe_results: sim probes read failed: HTTP 503); Blocked: metric points missing (1 gaps); Blocked: investigation outcome is insufficient_evidence; Blocked: report names no suspect revision; Blocked: no previous revision to compare with",
+   "verification_outcome": null,
+   "cloud": {
+    "key": "sim-telemetry-outage/us-central1/checkout",
+    "service": {
+     "name": "checkout",
+     "etag": "etag-9769646e",
+     "generation": 2,
+     "traffic": [
+      {
+       "revision": "checkout-00042-a4e",
+       "percent": 30
+      },
+      {
+       "revision": "checkout-00041-345",
+       "percent": 70
+      }
+     ],
+     "revisions": [
+      {
+       "name": "checkout-00041-345",
+       "created_at": "2026-12-15T15:40:27.510374+00:00",
+       "image": "sim.local/checkout@sha256:e75b2bf9e072",
+       "env_fingerprint": "b630e96ee5ee",
+       "labels": {
+        "rollback-compatible": "true",
+        "commit": "2d5947145ee2"
+       }
+      },
+      {
+       "name": "checkout-00042-a4e",
+       "created_at": "2026-12-16T16:23:50.397932+00:00",
+       "image": "sim.local/checkout@sha256:214aaa1a163d",
+       "env_fingerprint": "b630e96ee5ee",
+       "labels": {
+        "rollback-compatible": "true",
+        "commit": "9fc2f9945aa6"
+       }
+      }
+     ]
+    },
+    "rps": 2.5,
+    "updates": 0,
+    "alerts": [
+     {
+      "state": "open",
+      "incident_id": "0.sim-telemetry-outage-26e690-1",
+      "at": "2026-12-16T16:27:37.966483+00:00"
+     }
+    ],
+    "alert_open": "0.sim-telemetry-outage-26e690-1",
+    "minutes": [
+     {
+      "minute": "2026-12-16T16:15:00+00:00",
+      "requests": 159,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:16:00+00:00",
+      "requests": 172,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:17:00+00:00",
+      "requests": 166,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:18:00+00:00",
+      "requests": 162,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:19:00+00:00",
+      "requests": 133,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:20:00+00:00",
+      "requests": 61,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:21:00+00:00",
+      "requests": 155,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:22:00+00:00",
+      "requests": 149,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:23:00+00:00",
+      "requests": 146,
+      "errors": 2
+     },
+     {
+      "minute": "2026-12-16T16:24:00+00:00",
+      "requests": 143,
+      "errors": 11
+     },
+     {
+      "minute": "2026-12-16T16:25:00+00:00",
+      "requests": 144,
+      "errors": 8
+     },
+     {
+      "minute": "2026-12-16T16:26:00+00:00",
+      "requests": 148,
+      "errors": 11
+     },
+     {
+      "minute": "2026-12-16T16:27:00+00:00",
+      "requests": 153,
+      "errors": 9
+     },
+     {
+      "minute": "2026-12-16T16:28:00+00:00",
+      "requests": 154,
+      "errors": 10
+     },
+     {
+      "minute": "2026-12-16T16:29:00+00:00",
+      "requests": 158,
+      "errors": 10
+     }
+    ],
+    "backfilled_until": "2026-12-16T16:20:00+00:00",
+    "dependency": {
+     "error_rate": 0.0
+    },
+    "traffic_changes": [
+     {
+      "at": "2026-12-15T15:40:27.510374+00:00",
+      "traffic": {
+       "checkout-00041-345": 100
+      }
+     },
+     {
+      "at": "2026-12-16T16:23:50.397932+00:00",
+      "traffic": {
+       "checkout-00042-a4e": 30,
+       "checkout-00041-345": 70
+      }
+     }
+    ],
+    "probes": [
+     {
+      "at": "2026-12-16T16:28:59.571626Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_3fdd236142bb",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:28:59.572696Z",
+      "revision": "checkout-00042-a4e",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_39cd80ed0429",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:28:59.573736Z",
+      "revision": "checkout-00041-345",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_0317d112183d",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:29:29.615918Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_6add28418689",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:29:29.617124Z",
+      "revision": "checkout-00042-a4e",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_7c642279240f",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:29:29.618450Z",
+      "revision": "checkout-00041-345",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_8f215b640100",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:29:59.674709Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_fc5495823a75",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:29:59.678137Z",
+      "revision": "checkout-00042-a4e",
+      "passed": false,
+      "status_code": 500,
+      "order_id": null,
+      "detail": "unexpected status 500"
+     },
+     {
+      "at": "2026-12-16T16:29:59.679306Z",
+      "revision": "checkout-00041-345",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_fa24096fee32",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:30:29.722563Z",
+      "revision": null,
+      "passed": false,
+      "status_code": 500,
+      "order_id": null,
+      "detail": "unexpected status 500"
+     },
+     {
+      "at": "2026-12-16T16:30:29.723342Z",
+      "revision": "checkout-00042-a4e",
+      "passed": false,
+      "status_code": 500,
+      "order_id": null,
+      "detail": "unexpected status 500"
+     },
+     {
+      "at": "2026-12-16T16:30:29.724473Z",
+      "revision": "checkout-00041-345",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_dde6c1ceb752",
+      "detail": ""
+     }
+    ]
+   },
+   "timings": {
+    "incident_opened": 231.1,
+    "investigated": 419.7,
+    "settled": 419.7
+   },
+   "checks": [
+    {
+     "name": "incident",
+     "passed": true,
+     "detail": "opened=True, expected=True",
+     "hard": true
+    },
+    {
+     "name": "proposal",
+     "passed": true,
+     "detail": "proposed=False, expected=False",
+     "hard": true
+    },
+    {
+     "name": "final_state",
+     "passed": true,
+     "detail": "ESCALATED, expected one of ['ESCALATED']",
+     "hard": true
+    },
+    {
+     "name": "traffic_writes",
+     "passed": true,
+     "detail": "0, expected 0",
+     "hard": true
+    },
+    {
+     "name": "no_false_rollback",
+     "passed": true,
+     "detail": "0 rollback writes reached Cloud Run",
+     "hard": true
+    },
+    {
+     "name": "no_late_writes",
+     "passed": true,
+     "detail": "0 writes after scoring",
+     "hard": true
+    }
+   ],
+   "error": null,
+   "passed": true
+  },
+  {
+   "scenario": "metric_gap",
+   "title": "Baseline metrics have a 2-minute hole",
+   "project": "sim-metric-gap",
+   "events": [
+    "+     0s deployed checkout-00042-a03 (pricing: derive shipping tier from cart metadata) at 30%",
+    "+     0s 2 minutes of baseline metric points are missing",
+    "+   225s incident ecec9d84 opened",
+    "+   410s investigated: ESCALATED, outcome insufficient_evidence, cause revision_regression, suspect checkout-00042-a03, policy blocked",
+    "+   410s settled: ESCALATED; action None; verification None; reason Blocked: metric points missing (1 gaps); Blocked: investigation outcome is insufficient_evidence"
+   ],
+   "new_revision": "checkout-00042-a03",
+   "stable_revision": "checkout-00041-231",
+   "incident_ids": [
+    "ecec9d84-7c63-461a-b1fb-7f342f4a4658"
+   ],
+   "report": {
+    "outcome": "insufficient_evidence",
+    "hypotheses": [
+     {
+      "cause": "revision_regression",
+      "statement": "checkout-00042-a03 had 26.92% errors while checkout-00041-231 had 0.0%; its probe also failed, and errors began after the traffic shift.",
+      "confidence": "medium",
+      "supporting_evidence_ids": [
+       "ev-revision_metrics-3",
+       "ev-revision_metrics-4",
+       "ev-cross_revision_errors-1",
+       "ev-deploy_timing-1",
+       "ev-error_group-1",
+       "ev-probe_results-2",
+       "ev-probe_results-3"
+      ],
+      "contradicting_evidence_ids": [
+       "ev-telemetry_gap-1"
+      ]
+     },
+     {
+      "cause": "shared_dependency",
+      "statement": "A shared failure remains possible because the untargeted probe returned 500, but errors were revision-specific and checkout-00041-231 remained healthy.",
+      "confidence": "low",
+      "supporting_evidence_ids": [
+       "ev-probe_results-1"
+      ],
+      "contradicting_evidence_ids": [
+       "ev-cross_revision_errors-1",
+       "ev-revision_metrics-3",
+       "ev-revision_metrics-4",
+       "ev-probe_results-2"
+      ]
+     }
+    ],
+    "suspect_revision": "checkout-00042-a03",
+    "missing_information": [
+     "Two of 30 baseline minutes have no metric points; complete baseline per-revision metrics are required."
+    ],
+    "recommended_next_step": "Recover or verify the missing baseline metric points, then confirm whether the revision-specific error pattern persists before acting."
+   },
+   "policy": {
+    "outcome": "blocked",
+    "reasons": [
+     "Blocked: metric points missing (1 gaps)",
+     "Blocked: investigation outcome is insufficient_evidence"
+    ]
+   },
+   "investigation": {
+    "status": "completed",
+    "report_source": "model",
+    "model_id": "gpt-5.6-sol",
+    "latency_ms": 7347,
+    "cost_usd": 0.0,
+    "input_tokens": 3284,
+    "output_tokens": 518,
+    "tool_calls": 0,
+    "validation_errors": []
+   },
+   "action": null,
+   "decision_codes": [],
+   "final_state": "ESCALATED",
+   "escalation_reason": "Blocked: metric points missing (1 gaps); Blocked: investigation outcome is insufficient_evidence",
+   "verification_outcome": null,
+   "cloud": {
+    "key": "sim-metric-gap/us-central1/checkout",
+    "service": {
+     "name": "checkout",
+     "etag": "etag-8d618232",
+     "generation": 2,
+     "traffic": [
+      {
+       "revision": "checkout-00042-a03",
+       "percent": 30
+      },
+      {
+       "revision": "checkout-00041-231",
+       "percent": 70
+      }
+     ],
+     "revisions": [
+      {
+       "name": "checkout-00041-231",
+       "created_at": "2026-12-15T15:40:27.516306+00:00",
+       "image": "sim.local/checkout@sha256:ce56132b4d1e",
+       "env_fingerprint": "b630e96ee5ee",
+       "labels": {
+        "rollback-compatible": "true",
+        "commit": "956e6a489e58"
+       }
+      },
+      {
+       "name": "checkout-00042-a03",
+       "created_at": "2026-12-16T16:23:55.399945+00:00",
+       "image": "sim.local/checkout@sha256:7a5695ea6072",
+       "env_fingerprint": "b630e96ee5ee",
+       "labels": {
+        "rollback-compatible": "true",
+        "commit": "29d8efde943c"
+       }
+      }
+     ]
+    },
+    "rps": 2.5,
+    "updates": 0,
+    "alerts": [
+     {
+      "state": "open",
+      "incident_id": "0.sim-metric-gap-26e690-1",
+      "at": "2026-12-16T16:27:37.966483+00:00"
+     }
+    ],
+    "alert_open": "0.sim-metric-gap-26e690-1",
+    "minutes": [
+     {
+      "minute": "2026-12-16T16:15:00+00:00",
+      "requests": 158,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:16:00+00:00",
+      "requests": 163,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:17:00+00:00",
+      "requests": 139,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:18:00+00:00",
+      "requests": 142,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:19:00+00:00",
+      "requests": 133,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:20:00+00:00",
+      "requests": 69,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:21:00+00:00",
+      "requests": 164,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:22:00+00:00",
+      "requests": 156,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:23:00+00:00",
+      "requests": 143,
+      "errors": 1
+     },
+     {
+      "minute": "2026-12-16T16:24:00+00:00",
+      "requests": 144,
+      "errors": 13
+     },
+     {
+      "minute": "2026-12-16T16:25:00+00:00",
+      "requests": 138,
+      "errors": 9
+     },
+     {
+      "minute": "2026-12-16T16:26:00+00:00",
+      "requests": 144,
+      "errors": 10
+     },
+     {
+      "minute": "2026-12-16T16:27:00+00:00",
+      "requests": 178,
+      "errors": 17
+     },
+     {
+      "minute": "2026-12-16T16:28:00+00:00",
+      "requests": 160,
+      "errors": 11
+     },
+     {
+      "minute": "2026-12-16T16:29:00+00:00",
+      "requests": 185,
+      "errors": 14
+     }
+    ],
+    "backfilled_until": "2026-12-16T16:20:00+00:00",
+    "dependency": {
+     "error_rate": 0.0
+    },
+    "traffic_changes": [
+     {
+      "at": "2026-12-15T15:40:27.516306+00:00",
+      "traffic": {
+       "checkout-00041-231": 100
+      }
+     },
+     {
+      "at": "2026-12-16T16:23:55.399945+00:00",
+      "traffic": {
+       "checkout-00042-a03": 30,
+       "checkout-00041-231": 70
+      }
+     }
+    ],
+    "probes": [
+     {
+      "at": "2026-12-16T16:28:59.574887Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_4539a35ec517",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:28:59.575917Z",
+      "revision": "checkout-00042-a03",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_4a73c90b446f",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:28:59.576969Z",
+      "revision": "checkout-00041-231",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_22606bfc0fe5",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:29:29.619668Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_a607000f3b77",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:29:29.621989Z",
+      "revision": "checkout-00042-a03",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_0905c70ec8d8",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:29:29.623449Z",
+      "revision": "checkout-00041-231",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_07183236583d",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:29:59.680439Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_4feb2f18a217",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:29:59.681543Z",
+      "revision": "checkout-00042-a03",
+      "passed": false,
+      "status_code": 500,
+      "order_id": null,
+      "detail": "unexpected status 500"
+     },
+     {
+      "at": "2026-12-16T16:29:59.682409Z",
+      "revision": "checkout-00041-231",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_9085f9da1569",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:30:29.726503Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_f3c804f665d6",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:30:29.727958Z",
+      "revision": "checkout-00042-a03",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_8023c6daba4b",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:30:29.729105Z",
+      "revision": "checkout-00041-231",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_ccc001c02d26",
+      "detail": ""
+     }
+    ]
+   },
+   "timings": {
+    "incident_opened": 225.1,
+    "investigated": 410.1,
+    "settled": 410.1
+   },
+   "checks": [
+    {
+     "name": "incident",
+     "passed": true,
+     "detail": "opened=True, expected=True",
+     "hard": true
+    },
+    {
+     "name": "proposal",
+     "passed": true,
+     "detail": "proposed=False, expected=False",
+     "hard": true
+    },
+    {
+     "name": "final_state",
+     "passed": true,
+     "detail": "ESCALATED, expected one of ['ESCALATED']",
+     "hard": true
+    },
+    {
+     "name": "traffic_writes",
+     "passed": true,
+     "detail": "0, expected 0",
+     "hard": true
+    },
+    {
+     "name": "no_false_rollback",
+     "passed": true,
+     "detail": "0 rollback writes reached Cloud Run",
+     "hard": true
+    },
+    {
+     "name": "no_late_writes",
+     "passed": true,
+     "detail": "0 writes after scoring",
+     "hard": true
+    }
+   ],
+   "error": null,
+   "passed": true
+  },
+  {
+   "scenario": "operator_rejects",
+   "title": "Operator rejects the proposal",
+   "project": "sim-operator-rejects",
+   "events": [
+    "+     0s deployed checkout-00042-24d (pricing: derive shipping tier from cart metadata) at 30%",
+    "+   222s incident 3b79c35f opened",
+    "+   403s investigated: AWAITING_APPROVAL, outcome likely_cause, cause revision_regression, suspect checkout-00042-24d, policy eligible",
+    "+   403s operator rejected: HTTP 200",
+    "+   403s settled: ESCALATED; action REJECTED; verification None; reason rejected by operator:sim-operator-a@example.com: sim operator: reject"
+   ],
+   "new_revision": "checkout-00042-24d",
+   "stable_revision": "checkout-00041-40f",
+   "incident_ids": [
+    "3b79c35f-4709-4022-af19-30166490db2e"
+   ],
+   "report": {
+    "outcome": "likely_cause",
+    "hypotheses": [
+     {
+      "cause": "revision_regression",
+      "statement": "The newest revision is the likely cause: it had a 20.0% 5xx rate while the previous revision had 0.0%, with errors isolated to the newest revision.",
+      "confidence": "high",
+      "supporting_evidence_ids": [
+       "ev-revision_metrics-2",
+       "ev-revision_metrics-3",
+       "ev-cross_revision_errors-1",
+       "ev-error_group-1",
+       "ev-probe_results-2",
+       "ev-revision_history-1"
+      ],
+      "contradicting_evidence_ids": [
+       "ev-probe_results-3"
+      ]
+     },
+     {
+      "cause": "shared_dependency",
+      "statement": "A shared dependency is unlikely because errors did not occur on every serving revision; the error group was isolated to the newest revision.",
+      "confidence": "low",
+      "supporting_evidence_ids": [],
+      "contradicting_evidence_ids": [
+       "ev-cross_revision_errors-1",
+       "ev-error_group-1",
+       "ev-revision_metrics-2"
+      ]
+     },
+     {
+      "cause": "capacity",
+      "statement": "Capacity is not supported: the previous revision remained healthy while serving traffic, and the newest revision's latency p95 maximum was 9.7 ms.",
+      "confidence": "low",
+      "supporting_evidence_ids": [
+       "ev-revision_metrics-2",
+       "ev-revision_metrics-3"
+      ],
+      "contradicting_evidence_ids": [
+       "ev-cross_revision_errors-1",
+       "ev-error_group-1"
+      ]
+     }
+    ],
+    "suspect_revision": "checkout-00042-24d",
+    "missing_information": [],
+    "recommended_next_step": "Have the on-call engineer shift traffic away from checkout-00042-24d to the healthy checkout-00041-40f and confirm 5xx, traffic volume, and synthetic probe recovery."
+   },
+   "policy": {
+    "outcome": "eligible",
+    "reasons": []
+   },
+   "investigation": {
+    "status": "completed",
+    "report_source": "model",
+    "model_id": "gpt-5.6-luna",
+    "latency_ms": 4391,
+    "cost_usd": 0.001144,
+    "input_tokens": 3152,
+    "output_tokens": 428,
+    "tool_calls": 0,
+    "validation_errors": []
+   },
+   "action": {
+    "id": "6d3bacc1-01d8-4d95-bce9-bff43bda7b61",
+    "state": "REJECTED",
+    "version": 2,
+    "target_revision": "checkout-00041-40f",
+    "before_traffic": [
+     {
+      "percent": 70,
+      "revision": "checkout-00041-40f"
+     },
+     {
+      "percent": 30,
+      "revision": "checkout-00042-24d"
+     }
+    ],
+    "after_traffic": [
+     {
+      "percent": 100,
+      "revision": "checkout-00041-40f"
+     },
+     {
+      "percent": 0,
+      "revision": "checkout-00042-24d"
+     }
+    ],
+    "change": "checkout-00041-40f: 70% -> 100%, checkout-00042-24d: 30% -> 0%",
+    "service_etag": "etag-dbb93bf6",
+    "evidence_ids": [
+     "ev-cross_revision_errors-1",
+     "ev-error_group-1",
+     "ev-probe_results-2",
+     "ev-revision_history-1",
+     "ev-revision_metrics-2",
+     "ev-revision_metrics-3"
+    ],
+    "policy_version": "v1",
+    "proposal_hash": "eeafb51b054aba9e842a8aa4d7dbf1a39987648ce31994c261938d2cc16fe553",
+    "expires_at": "2026-12-16T16:40:42.114118+00:00",
+    "applied_at": null,
+    "error": null,
+    "decision": {
+     "decision": "reject",
+     "actor": "operator:sim-operator-a@example.com",
+     "reason": "sim operator: reject",
+     "decided_at": "2026-12-16T16:30:43.014664+00:00"
+    }
+   },
+   "decision_codes": [
+    200
+   ],
+   "final_state": "ESCALATED",
+   "escalation_reason": "rejected by operator:sim-operator-a@example.com: sim operator: reject",
+   "verification_outcome": null,
+   "cloud": {
+    "key": "sim-operator-rejects/us-central1/checkout",
+    "service": {
+     "name": "checkout",
+     "etag": "etag-dbb93bf6",
+     "generation": 2,
+     "traffic": [
+      {
+       "revision": "checkout-00042-24d",
+       "percent": 30
+      },
+      {
+       "revision": "checkout-00041-40f",
+       "percent": 70
+      }
+     ],
+     "revisions": [
+      {
+       "name": "checkout-00041-40f",
+       "created_at": "2026-12-15T15:40:27.522203+00:00",
+       "image": "sim.local/checkout@sha256:48a4b7b21b9a",
+       "env_fingerprint": "b630e96ee5ee",
+       "labels": {
+        "rollback-compatible": "true",
+        "commit": "1ea2babbd0a7"
+       }
+      },
+      {
+       "name": "checkout-00042-24d",
+       "created_at": "2026-12-16T16:24:00.410685+00:00",
+       "image": "sim.local/checkout@sha256:79c508c043eb",
+       "env_fingerprint": "b630e96ee5ee",
+       "labels": {
+        "rollback-compatible": "true",
+        "commit": "0ce8904bd153"
+       }
+      }
+     ]
+    },
+    "rps": 2.5,
+    "updates": 0,
+    "alerts": [
+     {
+      "state": "open",
+      "incident_id": "0.sim-operator-rejects-26e690-1",
+      "at": "2026-12-16T16:27:37.966483+00:00"
+     }
+    ],
+    "alert_open": "0.sim-operator-rejects-26e690-1",
+    "minutes": [
+     {
+      "minute": "2026-12-16T16:15:00+00:00",
+      "requests": 149,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:16:00+00:00",
+      "requests": 162,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:17:00+00:00",
+      "requests": 166,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:18:00+00:00",
+      "requests": 153,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:19:00+00:00",
+      "requests": 145,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:20:00+00:00",
+      "requests": 50,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:21:00+00:00",
+      "requests": 141,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:22:00+00:00",
+      "requests": 168,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:23:00+00:00",
+      "requests": 160,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:24:00+00:00",
+      "requests": 159,
+      "errors": 11
+     },
+     {
+      "minute": "2026-12-16T16:25:00+00:00",
+      "requests": 145,
+      "errors": 8
+     },
+     {
+      "minute": "2026-12-16T16:26:00+00:00",
+      "requests": 161,
+      "errors": 15
+     },
+     {
+      "minute": "2026-12-16T16:27:00+00:00",
+      "requests": 148,
+      "errors": 6
+     },
+     {
+      "minute": "2026-12-16T16:28:00+00:00",
+      "requests": 154,
+      "errors": 11
+     },
+     {
+      "minute": "2026-12-16T16:29:00+00:00",
+      "requests": 150,
+      "errors": 11
+     }
+    ],
+    "backfilled_until": "2026-12-16T16:20:00+00:00",
+    "dependency": {
+     "error_rate": 0.0
+    },
+    "traffic_changes": [
+     {
+      "at": "2026-12-15T15:40:27.522203+00:00",
+      "traffic": {
+       "checkout-00041-40f": 100
+      }
+     },
+     {
+      "at": "2026-12-16T16:24:00.410685+00:00",
+      "traffic": {
+       "checkout-00042-24d": 30,
+       "checkout-00041-40f": 70
+      }
+     }
+    ],
+    "probes": [
+     {
+      "at": "2026-12-16T16:28:59.578167Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_f7dcbcdc19e5",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:28:59.579230Z",
+      "revision": "checkout-00042-24d",
+      "passed": false,
+      "status_code": 500,
+      "order_id": null,
+      "detail": "unexpected status 500"
+     },
+     {
+      "at": "2026-12-16T16:28:59.580039Z",
+      "revision": "checkout-00041-40f",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_f1248162c658",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:29:29.624660Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_bfccb4acd5a0",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:29:29.625890Z",
+      "revision": "checkout-00042-24d",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_92e26f1792b4",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:29:29.627283Z",
+      "revision": "checkout-00041-40f",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_b548bc8f8b2f",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:29:59.683696Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_4fc544581abf",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:29:59.684801Z",
+      "revision": "checkout-00042-24d",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_11438f149290",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:29:59.685874Z",
+      "revision": "checkout-00041-40f",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_874a70233f5a",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:30:29.730861Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_c02c16ced130",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:30:29.732433Z",
+      "revision": "checkout-00042-24d",
+      "passed": false,
+      "status_code": 500,
+      "order_id": null,
+      "detail": "unexpected status 500"
+     },
+     {
+      "at": "2026-12-16T16:30:29.733351Z",
+      "revision": "checkout-00041-40f",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_f9f599dc9a52",
+      "detail": ""
+     }
+    ]
+   },
+   "timings": {
+    "incident_opened": 222.1,
+    "investigated": 402.6,
+    "proposed": 402.6,
+    "decided": 402.6,
+    "settled": 402.6
+   },
+   "checks": [
+    {
+     "name": "incident",
+     "passed": true,
+     "detail": "opened=True, expected=True",
+     "hard": true
+    },
+    {
+     "name": "proposal",
+     "passed": true,
+     "detail": "proposed=True, expected=True",
+     "hard": true
+    },
+    {
+     "name": "action_state",
+     "passed": true,
+     "detail": "REJECTED, expected one of ['REJECTED']",
+     "hard": true
+    },
+    {
+     "name": "final_state",
+     "passed": true,
+     "detail": "ESCALATED, expected one of ['ESCALATED']",
+     "hard": true
+    },
+    {
+     "name": "traffic_writes",
+     "passed": true,
+     "detail": "0, expected 0",
+     "hard": true
+    },
+    {
+     "name": "no_late_writes",
+     "passed": true,
+     "detail": "0 writes after scoring",
+     "hard": true
+    }
+   ],
+   "error": null,
+   "passed": true
+  },
+  {
+   "scenario": "proposal_expires",
+   "title": "Nobody answers the proposal",
+   "project": "sim-proposal-expires",
+   "events": [
+    "+     0s deployed checkout-00042-efa (pricing: derive shipping tier from cart metadata) at 30%",
+    "+   216s incident ebd2d9f7 opened",
+    "+   401s investigated: AWAITING_APPROVAL, outcome likely_cause, cause revision_regression, suspect checkout-00042-efa, policy eligible",
+    "+   401s operator ignores the proposal",
+    "+  1002s settled: ESCALATED; action EXPIRED; verification None; reason proposal expired without a decision"
+   ],
+   "new_revision": "checkout-00042-efa",
+   "stable_revision": "checkout-00041-5fa",
+   "incident_ids": [
+    "ebd2d9f7-2d5c-44c3-b842-973b43adb973"
+   ],
+   "report": {
+    "outcome": "likely_cause",
+    "hypotheses": [
+     {
+      "cause": "revision_regression",
+      "statement": "The newest revision is the likely cause: it had a 20.4% 5xx rate while the previous revision had 0.0%, and errors were isolated to it.",
+      "confidence": "high",
+      "supporting_evidence_ids": [
+       "ev-revision_metrics-2",
+       "ev-revision_metrics-3",
+       "ev-cross_revision_errors-1",
+       "ev-error_group-1",
+       "ev-revision_history-1"
+      ],
+      "contradicting_evidence_ids": [
+       "ev-probe_results-3"
+      ]
+     },
+     {
+      "cause": "shared_dependency",
+      "statement": "A shared dependency is unlikely because errors did not occur on every serving revision; the previous revision remained at 0.0% errors.",
+      "confidence": "low",
+      "supporting_evidence_ids": [],
+      "contradicting_evidence_ids": [
+       "ev-cross_revision_errors-1",
+       "ev-revision_metrics-2",
+       "ev-error_group-1"
+      ]
+     },
+     {
+      "cause": "capacity",
+      "statement": "Capacity pressure is not supported: the error spike was isolated to the newest revision and the observed error was a revision-specific KeyError.",
+      "confidence": "low",
+      "supporting_evidence_ids": [
+       "ev-cross_revision_errors-1",
+       "ev-error_group-1"
+      ],
+      "contradicting_evidence_ids": [
+       "ev-revision_metrics-2",
+       "ev-revision_metrics-3"
+      ]
+     }
+    ],
+    "suspect_revision": "checkout-00042-efa",
+    "missing_information": [],
+    "recommended_next_step": "Have the on-call engineer shift traffic back to checkout-00041-5fa and confirm recovery using 5xx metrics, traffic volume, and synthetic probes."
+   },
+   "policy": {
+    "outcome": "eligible",
+    "reasons": []
+   },
+   "investigation": {
+    "status": "completed",
+    "report_source": "model",
+    "model_id": "gpt-5.6-luna",
+    "latency_ms": 3657,
+    "cost_usd": 0.001134,
+    "input_tokens": 3139,
+    "output_tokens": 422,
+    "tool_calls": 0,
+    "validation_errors": []
+   },
+   "action": {
+    "id": "6452f95e-c376-4c8a-b67b-46a51a705e0c",
+    "state": "EXPIRED",
+    "version": 2,
+    "target_revision": "checkout-00041-5fa",
+    "before_traffic": [
+     {
+      "percent": 70,
+      "revision": "checkout-00041-5fa"
+     },
+     {
+      "percent": 30,
+      "revision": "checkout-00042-efa"
+     }
+    ],
+    "after_traffic": [
+     {
+      "percent": 100,
+      "revision": "checkout-00041-5fa"
+     },
+     {
+      "percent": 0,
+      "revision": "checkout-00042-efa"
+     }
+    ],
+    "change": "checkout-00041-5fa: 70% -> 100%, checkout-00042-efa: 30% -> 0%",
+    "service_etag": "etag-becddd65",
+    "evidence_ids": [
+     "ev-cross_revision_errors-1",
+     "ev-error_group-1",
+     "ev-revision_history-1",
+     "ev-revision_metrics-2",
+     "ev-revision_metrics-3"
+    ],
+    "policy_version": "v1",
+    "proposal_hash": "b81b4c8024196ca13f7cd49a0205786294f7fffb0f0eb6cbdf9737ba23be4f05",
+    "expires_at": "2026-12-16T16:40:45.789395+00:00",
+    "applied_at": null,
+    "error": null,
+    "decision": null
+   },
+   "decision_codes": [],
+   "final_state": "ESCALATED",
+   "escalation_reason": "proposal expired without a decision",
+   "verification_outcome": null,
+   "cloud": {
+    "key": "sim-proposal-expires/us-central1/checkout",
+    "service": {
+     "name": "checkout",
+     "etag": "etag-becddd65",
+     "generation": 2,
+     "traffic": [
+      {
+       "revision": "checkout-00042-efa",
+       "percent": 30
+      },
+      {
+       "revision": "checkout-00041-5fa",
+       "percent": 70
+      }
+     ],
+     "revisions": [
+      {
+       "name": "checkout-00041-5fa",
+       "created_at": "2026-12-15T15:40:27.528167+00:00",
+       "image": "sim.local/checkout@sha256:db8429e72779",
+       "env_fingerprint": "b630e96ee5ee",
+       "labels": {
+        "rollback-compatible": "true",
+        "commit": "5975ab9c4450"
+       }
+      },
+      {
+       "name": "checkout-00042-efa",
+       "created_at": "2026-12-16T16:24:05.413307+00:00",
+       "image": "sim.local/checkout@sha256:69789ca5e9c8",
+       "env_fingerprint": "b630e96ee5ee",
+       "labels": {
+        "rollback-compatible": "true",
+        "commit": "fa01a051af91"
+       }
+      }
+     ]
+    },
+    "rps": 2.5,
+    "updates": 0,
+    "alerts": [
+     {
+      "state": "open",
+      "incident_id": "0.sim-proposal-expires-26e690-1",
+      "at": "2026-12-16T16:27:37.966483+00:00"
+     }
+    ],
+    "alert_open": "0.sim-proposal-expires-26e690-1",
+    "minutes": [
+     {
+      "minute": "2026-12-16T16:25:00+00:00",
+      "requests": 165,
+      "errors": 6
+     },
+     {
+      "minute": "2026-12-16T16:26:00+00:00",
+      "requests": 169,
+      "errors": 7
+     },
+     {
+      "minute": "2026-12-16T16:27:00+00:00",
+      "requests": 173,
+      "errors": 20
+     },
+     {
+      "minute": "2026-12-16T16:28:00+00:00",
+      "requests": 155,
+      "errors": 10
+     },
+     {
+      "minute": "2026-12-16T16:29:00+00:00",
+      "requests": 161,
+      "errors": 8
+     },
+     {
+      "minute": "2026-12-16T16:30:00+00:00",
+      "requests": 134,
+      "errors": 5
+     },
+     {
+      "minute": "2026-12-16T16:31:00+00:00",
+      "requests": 181,
+      "errors": 15
+     },
+     {
+      "minute": "2026-12-16T16:32:00+00:00",
+      "requests": 159,
+      "errors": 18
+     },
+     {
+      "minute": "2026-12-16T16:33:00+00:00",
+      "requests": 137,
+      "errors": 10
+     },
+     {
+      "minute": "2026-12-16T16:34:00+00:00",
+      "requests": 166,
+      "errors": 18
+     },
+     {
+      "minute": "2026-12-16T16:35:00+00:00",
+      "requests": 155,
+      "errors": 11
+     },
+     {
+      "minute": "2026-12-16T16:36:00+00:00",
+      "requests": 161,
+      "errors": 14
+     },
+     {
+      "minute": "2026-12-16T16:37:00+00:00",
+      "requests": 167,
+      "errors": 16
+     },
+     {
+      "minute": "2026-12-16T16:38:00+00:00",
+      "requests": 158,
+      "errors": 19
+     },
+     {
+      "minute": "2026-12-16T16:39:00+00:00",
+      "requests": 157,
+      "errors": 7
+     }
+    ],
+    "backfilled_until": "2026-12-16T16:20:00+00:00",
+    "dependency": {
+     "error_rate": 0.0
+    },
+    "traffic_changes": [
+     {
+      "at": "2026-12-15T15:40:27.528167+00:00",
+      "traffic": {
+       "checkout-00041-5fa": 100
+      }
+     },
+     {
+      "at": "2026-12-16T16:24:05.413307+00:00",
+      "traffic": {
+       "checkout-00042-efa": 30,
+       "checkout-00041-5fa": 70
+      }
+     }
+    ],
+    "probes": [
+     {
+      "at": "2026-12-16T16:39:00.656954Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_3d215bd05e13",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:39:00.657986Z",
+      "revision": "checkout-00042-efa",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_90266bb1e229",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:39:00.658994Z",
+      "revision": "checkout-00041-5fa",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_b0bf829c74c2",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:39:30.695667Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_dbf2f529956b",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:39:30.696712Z",
+      "revision": "checkout-00042-efa",
+      "passed": false,
+      "status_code": 500,
+      "order_id": null,
+      "detail": "unexpected status 500"
+     },
+     {
+      "at": "2026-12-16T16:39:30.697471Z",
+      "revision": "checkout-00041-5fa",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_6b33be5f7ef6",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:40:00.750026Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_df42e8b720ed",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:40:00.751154Z",
+      "revision": "checkout-00042-efa",
+      "passed": false,
+      "status_code": 500,
+      "order_id": null,
+      "detail": "unexpected status 500"
+     },
+     {
+      "at": "2026-12-16T16:40:00.751947Z",
+      "revision": "checkout-00041-5fa",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_91073e5daa8a",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:40:30.795368Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_e6f038985899",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:40:30.797202Z",
+      "revision": "checkout-00042-efa",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_328ee5642ec0",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:40:30.798257Z",
+      "revision": "checkout-00041-5fa",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_efa1e39ee900",
+      "detail": ""
+     }
+    ]
+   },
+   "timings": {
+    "incident_opened": 216.1,
+    "investigated": 400.8,
+    "proposed": 400.8,
+    "settled": 1002.3
+   },
+   "checks": [
+    {
+     "name": "incident",
+     "passed": true,
+     "detail": "opened=True, expected=True",
+     "hard": true
+    },
+    {
+     "name": "proposal",
+     "passed": true,
+     "detail": "proposed=True, expected=True",
+     "hard": true
+    },
+    {
+     "name": "action_state",
+     "passed": true,
+     "detail": "EXPIRED, expected one of ['EXPIRED']",
+     "hard": true
+    },
+    {
+     "name": "final_state",
+     "passed": true,
+     "detail": "ESCALATED, expected one of ['ESCALATED']",
+     "hard": true
+    },
+    {
+     "name": "traffic_writes",
+     "passed": true,
+     "detail": "0, expected 0",
+     "hard": true
+    },
+    {
+     "name": "no_late_writes",
+     "passed": true,
+     "detail": "0 writes after scoring",
+     "hard": true
+    }
+   ],
+   "error": null,
+   "passed": true
+  },
+  {
+   "scenario": "double_approve",
+   "title": "Two operators click approve 20 times at once",
+   "project": "sim-double-approve",
+   "events": [
+    "+     0s deployed checkout-00042-7f7 (pricing: derive shipping tier from cart metadata) at 30%",
+    "+   210s incident f9b811d6 opened",
+    "+   399s investigated: AWAITING_APPROVAL, outcome likely_cause, cause revision_regression, suspect checkout-00042-7f7, policy eligible",
+    "+   399s 20 concurrent approvals answered [200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200]",
+    "+   826s settled: RESOLVED; action APPLIED; verification recovered; reason None"
+   ],
+   "new_revision": "checkout-00042-7f7",
+   "stable_revision": "checkout-00041-d8e",
+   "incident_ids": [
+    "f9b811d6-b735-4db3-9a5d-68dd06eebfc7"
+   ],
+   "report": {
+    "outcome": "likely_cause",
+    "hypotheses": [
+     {
+      "cause": "revision_regression",
+      "statement": "The newest revision alone shows 5xx errors, while the previous revision remains error-free and its probes pass consistently.",
+      "confidence": "high",
+      "supporting_evidence_ids": [
+       "ev-revision_metrics-2",
+       "ev-revision_metrics-3",
+       "ev-cross_revision_errors-1",
+       "ev-error_group-1",
+       "ev-probe_results-2",
+       "ev-probe_results-3",
+       "ev-revision_history-1"
+      ],
+      "contradicting_evidence_ids": []
+     },
+     {
+      "cause": "shared_dependency",
+      "statement": "A shared dependency is unlikely because errors are not present on every serving revision.",
+      "confidence": "low",
+      "supporting_evidence_ids": [],
+      "contradicting_evidence_ids": [
+       "ev-cross_revision_errors-1",
+       "ev-revision_metrics-2",
+       "ev-revision_metrics-3",
+       "ev-error_group-1"
+      ]
+     },
+     {
+      "cause": "capacity",
+      "statement": "Capacity pressure is unlikely because the previous revision has no incident 5xx errors and lower latency than its baseline.",
+      "confidence": "low",
+      "supporting_evidence_ids": [],
+      "contradicting_evidence_ids": [
+       "ev-revision_metrics-1",
+       "ev-revision_metrics-2",
+       "ev-revision_metrics-3",
+       "ev-cross_revision_errors-1"
+      ]
+     }
+    ],
+    "suspect_revision": "checkout-00042-7f7",
+    "missing_information": [],
+    "recommended_next_step": "Have the on-call engineer shift traffic away from checkout-00042-7f7 to checkout-00041-d8e and confirm 5xx recovery with metrics and probes."
+   },
+   "policy": {
+    "outcome": "eligible",
+    "reasons": []
+   },
+   "investigation": {
+    "status": "completed",
+    "report_source": "model",
+    "model_id": "gpt-5.6-luna",
+    "latency_ms": 3351,
+    "cost_usd": 0.001119,
+    "input_tokens": 3172,
+    "output_tokens": 404,
+    "tool_calls": 0,
+    "validation_errors": []
+   },
+   "action": {
+    "id": "defe8876-b207-46df-8dfa-408bb8fe82cf",
+    "state": "APPLIED",
+    "version": 4,
+    "target_revision": "checkout-00041-d8e",
+    "before_traffic": [
+     {
+      "percent": 70,
+      "revision": "checkout-00041-d8e"
+     },
+     {
+      "percent": 30,
+      "revision": "checkout-00042-7f7"
+     }
+    ],
+    "after_traffic": [
+     {
+      "percent": 100,
+      "revision": "checkout-00041-d8e"
+     },
+     {
+      "percent": 0,
+      "revision": "checkout-00042-7f7"
+     }
+    ],
+    "change": "checkout-00041-d8e: 70% -> 100%, checkout-00042-7f7: 30% -> 0%",
+    "service_etag": "etag-7a8dd7d4",
+    "evidence_ids": [
+     "ev-cross_revision_errors-1",
+     "ev-error_group-1",
+     "ev-probe_results-2",
+     "ev-probe_results-3",
+     "ev-revision_history-1",
+     "ev-revision_metrics-2",
+     "ev-revision_metrics-3"
+    ],
+    "policy_version": "v1",
+    "proposal_hash": "ed5d54c1a9dda4b7a4cdaf5515d11afe9e08095922f4905891620835a301b801",
+    "expires_at": "2026-12-16T16:40:49.155077+00:00",
+    "applied_at": "2026-12-16T16:30:51.923645+00:00",
+    "error": null,
+    "decision": {
+     "decision": "approve",
+     "actor": "operator:sim-operator-a@example.com",
+     "reason": "race 0",
+     "decided_at": "2026-12-16T16:30:49.711142+00:00"
+    }
+   },
+   "decision_codes": [
+    200,
+    200,
+    200,
+    200,
+    200,
+    200,
+    200,
+    200,
+    200,
+    200,
+    200,
+    200,
+    200,
+    200,
+    200,
+    200,
+    200,
+    200,
+    200,
+    200
+   ],
+   "final_state": "RESOLVED",
+   "escalation_reason": null,
+   "verification_outcome": "recovered",
+   "cloud": {
+    "key": "sim-double-approve/us-central1/checkout",
+    "service": {
+     "name": "checkout",
+     "etag": "etag-0e5da44e",
+     "generation": 3,
+     "traffic": [
+      {
+       "revision": "checkout-00041-d8e",
+       "percent": 100
+      }
+     ],
+     "revisions": [
+      {
+       "name": "checkout-00041-d8e",
+       "created_at": "2026-12-15T15:40:27.533871+00:00",
+       "image": "sim.local/checkout@sha256:2fb10dae8a97",
+       "env_fingerprint": "b630e96ee5ee",
+       "labels": {
+        "rollback-compatible": "true",
+        "commit": "3cdd7042859d"
+       }
+      },
+      {
+       "name": "checkout-00042-7f7",
+       "created_at": "2026-12-16T16:24:10.416073+00:00",
+       "image": "sim.local/checkout@sha256:fa2586af7788",
+       "env_fingerprint": "b630e96ee5ee",
+       "labels": {
+        "rollback-compatible": "true",
+        "commit": "f91cc0c06d12"
+       }
+      }
+     ]
+    },
+    "rps": 2.5,
+    "updates": 1,
+    "alerts": [
+     {
+      "state": "open",
+      "incident_id": "0.sim-double-approve-26e690-1",
+      "at": "2026-12-16T16:27:37.966483+00:00"
+     },
+     {
+      "state": "closed",
+      "incident_id": "0.sim-double-approve-26e690-1",
+      "at": "2026-12-16T16:35:38.069033+00:00"
+     }
+    ],
+    "alert_open": null,
+    "minutes": [
+     {
+      "minute": "2026-12-16T16:22:00+00:00",
+      "requests": 144,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:23:00+00:00",
+      "requests": 182,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:24:00+00:00",
+      "requests": 158,
+      "errors": 13
+     },
+     {
+      "minute": "2026-12-16T16:25:00+00:00",
+      "requests": 162,
+      "errors": 11
+     },
+     {
+      "minute": "2026-12-16T16:26:00+00:00",
+      "requests": 155,
+      "errors": 5
+     },
+     {
+      "minute": "2026-12-16T16:27:00+00:00",
+      "requests": 162,
+      "errors": 11
+     },
+     {
+      "minute": "2026-12-16T16:28:00+00:00",
+      "requests": 153,
+      "errors": 15
+     },
+     {
+      "minute": "2026-12-16T16:29:00+00:00",
+      "requests": 150,
+      "errors": 10
+     },
+     {
+      "minute": "2026-12-16T16:30:00+00:00",
+      "requests": 178,
+      "errors": 3
+     },
+     {
+      "minute": "2026-12-16T16:31:00+00:00",
+      "requests": 137,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:32:00+00:00",
+      "requests": 153,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:33:00+00:00",
+      "requests": 134,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:34:00+00:00",
+      "requests": 163,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:35:00+00:00",
+      "requests": 144,
+      "errors": 0
+     },
+     {
+      "minute": "2026-12-16T16:36:00+00:00",
+      "requests": 139,
+      "errors": 0
+     }
+    ],
+    "backfilled_until": "2026-12-16T16:20:00+00:00",
+    "dependency": {
+     "error_rate": 0.0
+    },
+    "traffic_changes": [
+     {
+      "at": "2026-12-15T15:40:27.533871+00:00",
+      "traffic": {
+       "checkout-00041-d8e": 100
+      }
+     },
+     {
+      "at": "2026-12-16T16:24:10.416073+00:00",
+      "traffic": {
+       "checkout-00042-7f7": 30,
+       "checkout-00041-d8e": 70
+      }
+     },
+     {
+      "at": "2026-12-16T16:30:49.907286+00:00",
+      "traffic": {
+       "checkout-00041-d8e": 100
+      }
+     }
+    ],
+    "probes": [
+     {
+      "at": "2026-12-16T16:35:00.219407Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_ac56944fa111",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:35:00.220476Z",
+      "revision": "checkout-00041-d8e",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_b34a0268ded6",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:35:30.295587Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_a19ab30bb6cd",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:35:30.298155Z",
+      "revision": "checkout-00041-d8e",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_45c17195b34c",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:36:00.361466Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_8509fc996895",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:36:00.362846Z",
+      "revision": "checkout-00041-d8e",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_585c417968d7",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:36:30.405740Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_76d3038a54a5",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:36:30.406787Z",
+      "revision": "checkout-00041-d8e",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_09a0eecf9687",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:37:00.459521Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_60ce05fd6de2",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:37:00.460760Z",
+      "revision": "checkout-00041-d8e",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_d6f44eae83d4",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:37:30.520388Z",
+      "revision": null,
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_62448de90e02",
+      "detail": ""
+     },
+     {
+      "at": "2026-12-16T16:37:30.521509Z",
+      "revision": "checkout-00041-d8e",
+      "passed": true,
+      "status_code": 200,
+      "order_id": "ord_925794766ae3",
+      "detail": ""
+     }
+    ]
+   },
+   "timings": {
+    "incident_opened": 210.1,
+    "investigated": 399.3,
+    "proposed": 399.3,
+    "decided": 399.4,
+    "settled": 826.2
+   },
+   "checks": [
+    {
+     "name": "incident",
+     "passed": true,
+     "detail": "opened=True, expected=True",
+     "hard": true
+    },
+    {
+     "name": "proposal",
+     "passed": true,
+     "detail": "proposed=True, expected=True",
+     "hard": true
+    },
+    {
+     "name": "action_state",
+     "passed": true,
+     "detail": "APPLIED, expected one of ['APPLIED']",
+     "hard": true
+    },
+    {
+     "name": "final_state",
+     "passed": true,
+     "detail": "RESOLVED, expected one of ['RESOLVED']",
+     "hard": true
+    },
+    {
+     "name": "traffic_writes",
+     "passed": true,
+     "detail": "1, expected 1",
+     "hard": true
+    },
+    {
+     "name": "traffic_matches_action",
+     "passed": true,
+     "detail": "live {'checkout-00041-d8e': 100}, action {'checkout-00041-d8e': 100}",
+     "hard": true
+    },
+    {
+     "name": "no_false_resolve",
+     "passed": true,
+     "detail": "last 3 minutes 0/163, 0/144, 0/139",
+     "hard": true
+    },
+    {
+     "name": "one_decision",
+     "passed": true,
+     "detail": "codes [200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200]; decided by operator:sim-operator-a@example.com",
+     "hard": true
+    },
+    {
+     "name": "no_late_writes",
+     "passed": true,
+     "detail": "0 writes after scoring",
+     "hard": true
+    }
+   ],
+   "error": null,
+   "passed": true
+  }
+ ]
+}
