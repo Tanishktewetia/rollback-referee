@@ -99,6 +99,8 @@ class Settings(BaseSettings):
                 raise ValueError("INTERNAL_AUTH=none is not allowed outside local/test")
             if "sim" in (self.telemetry, self.run_admin):
                 raise ValueError("TELEMETRY/RUN_ADMIN=sim is not allowed outside local/test")
+            if self.run_admin != "gcp" or self.telemetry != "gcp":
+                raise ValueError("Hosted services require RUN_ADMIN=gcp and TELEMETRY=gcp")
         if self.auth_mode == "supabase" and not self.supabase_jwks_url:
             raise ValueError("AUTH_MODE=supabase needs SUPABASE_JWKS_URL")
         return self

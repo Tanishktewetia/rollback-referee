@@ -45,3 +45,10 @@ def test_local_only_modes_are_refused_when_hosted(override: dict[str, Any], mess
 def test_the_simulation_lab_runs_locally() -> None:
     s = _settings(app_env="local", auth_mode="dev", internal_auth="none", telemetry="sim")
     assert s.telemetry == "sim" and s.sim_url == "http://simcloud:8080"
+
+
+@pytest.mark.parametrize("env", ["staging", "production"])
+@pytest.mark.parametrize("override", [{"run_admin": "fake"}, {"telemetry": "fixture"}])
+def test_hosted_services_require_real_adapters(env: str, override: dict[str, str]) -> None:
+    with pytest.raises(ValidationError, match="gcp"):
+        _settings(app_env=env, **override)
