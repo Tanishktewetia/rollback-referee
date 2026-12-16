@@ -145,7 +145,7 @@ docs/decisions    why things are the way they are
 
 ## Production notes
 
-- **Least privilege.** Each Cloud Run service has its own service account. Only the executor's can change traffic, and only on the checkout service. Internal routes accept only Google-signed OIDC tokens.
+- **Least privilege.** Each Cloud Run service has its own service account. Only the executor's can change traffic, and only on the checkout service. Internal routes accept only Google-signed OIDC tokens. Every table has row-level security and the Supabase API roles hold no grants, so the public anon key can't read or write the referee's data through Supabase's Data API.
 - **No polling in production.** Postgres is the queue, with `SKIP LOCKED`, leases and fencing tokens. Cloud Tasks carries only "run job X now", and a scheduled sweep reclaims anything that was dropped ([ADR 0007](docs/decisions/0007-postgres-is-the-queue.md)).
 - **Connection budget.** Each service's worst case (instances × pool + overflow) is set in Terraform, and `terraform plan` refuses a configuration that could exceed the database's connection budget.
 - **Ambiguous writes are never guessed.** A lost or 5xx reply to a traffic change, or a crash mid-write, makes the action UNKNOWN until Run Admin shows what happened. If it can't tell for 10 minutes, a human is told and the executor stops writing ([ADR 0013](docs/decisions/0013-interrupted-writes-become-unknown.md)).

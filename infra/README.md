@@ -72,6 +72,21 @@ get compiled into the dashboard bundle). From then on CI calls `.github/workflow
 after every green run for a push to `main` (never for a pull request, forks included): it
 builds the images, runs the migrations as a Cloud Run job and applies Terraform. Set `ONCALL_EMAIL` too, or the dead-letter alert has no one to tell.
 
+## Operators
+
+Signing in with Google only proves who someone is; the role comes from the `operators`
+table, keyed on the Supabase user ID. After a person signs in once (the dashboard then
+says the account has no access), give them a role in the Supabase SQL editor:
+
+```sql
+INSERT INTO operators (id, subject, email, role)
+SELECT gen_random_uuid(), id::text, email, 'operator'   -- or 'viewer'
+FROM auth.users WHERE email = 'person@example.com'
+ON CONFLICT (subject) DO UPDATE SET role = excluded.role;
+```
+
+Delete the row to take the role away; the API sees the change on the next request.
+
 ## Replaying dead-lettered alerts
 
 An alert Pub/Sub couldn't deliver in 10 attempts is kept in `rr-alerts-dlq-hold` for 7
