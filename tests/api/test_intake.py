@@ -134,6 +134,18 @@ async def test_close_stamped_before_the_open_never_predates_it(
     assert incident.closed_signal_at == incident.opened_at == started
 
 
+async def test_open_stamped_in_the_future_is_investigated_now(
+    client: httpx.AsyncClient, sessions: Sessions, clock: FakeClock
+) -> None:
+    """The investigation waits for opened_at + ingestion lag; a started_at days ahead
+    (clock skew, a bad payload) would have postponed it by days."""
+    body = alert_body(started=clock.now() + timedelta(days=2))
+    assert (await client.post("/internal/alerts/pubsub", json=push(body, "m-f"))).status_code == 204
+    async with sessions() as s:
+        incident = (await s.execute(select(Incident))).scalar_one()
+    assert incident.opened_at == clock.now()
+
+
 async def test_close_before_open(
     client: httpx.AsyncClient, sessions: Sessions, clock: FakeClock
 ) -> None:

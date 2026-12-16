@@ -174,7 +174,9 @@ async def _on_open(
         )
     ).scalar_one_or_none()
 
-    opened_at = alert.started() or now
+    # The investigation waits for opened_at plus the ingestion lag, so a start time in the
+    # future (clock skew, a bad payload) must not postpone it: it began by now at the latest.
+    opened_at = min(alert.started() or now, now)
     close_at = orphan_close.occurred_at if orphan_close else None
     stmt = (
         insert(Incident)
