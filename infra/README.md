@@ -74,8 +74,9 @@ Then set:
   `terraform output`; `BUDGET_CURRENCY` and `MONTHLY_BUDGET` as in `staging.tfvars`;
   `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_JWKS_URL` from the Supabase project
   (the URL and anon key are public values compiled into the dashboard bundle)
-- secrets on the `staging` environment, which the deploy job runs in: `BILLING_ACCOUNT`,
-  `ONCALL_EMAIL` and `AZURE_OPENAI_BASE_URL`. Actions logs of
+- repository secrets, which ci.yml passes to the deploy workflow by name (a called
+  workflow gets no other secrets, its environment's included): `BILLING_ACCOUNT`,
+  `ONCALL_EMAIL` and `AZURE_OPENAI_BASE_URL`. Deploy stops before Terraform if any is empty. Actions logs of
   a public repository are public and only secrets are masked, and Terraform prints the
   email and billing account in its plan. Without `BILLING_ACCOUNT`, CI's apply removes the
   budget; without `ONCALL_EMAIL`, the dead-letter alert has no one to tell.

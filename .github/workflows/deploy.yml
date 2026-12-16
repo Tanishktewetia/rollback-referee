@@ -9,6 +9,15 @@ name: deploy-staging
 
 on:
   workflow_call:
+    # Repository secrets, passed by name from ci.yml: a called workflow gets no secrets
+    # it isn't given, its environment's included (an empty value plans resources away).
+    secrets:
+      ONCALL_EMAIL:
+        required: true
+      BILLING_ACCOUNT:
+        required: true
+      AZURE_OPENAI_BASE_URL:
+        required: true
 
 permissions:
   contents: read
@@ -33,6 +42,7 @@ jobs:
       TF_VAR_dashboard_origin: ${{ vars.DASHBOARD_ORIGIN }}
       # Secrets, not variables: Actions logs of a public repository are public, and only
       # secrets are masked (Terraform prints the email and billing account in its plan).
+      # An empty one fails the check below instead of reaching terraform apply.
       TF_VAR_oncall_email: ${{ secrets.ONCALL_EMAIL }}
       TF_VAR_azure_openai_base_url: ${{ secrets.AZURE_OPENAI_BASE_URL }}
       # Without these, CI's apply would plan the budget away.
@@ -43,6 +53,19 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Refuse to deploy with missing inputs
+        # Terraform reads an empty value as "remove it": the first deploy without these
+        # deleted the budget and blanked the model endpoint.
+        run: |
+          missing=""
+          for v in TF_VAR_oncall_email TF_VAR_billing_account TF_VAR_azure_openai_base_url \
+                   TF_VAR_supabase_jwks_url SUPABASE_URL SUPABASE_ANON_KEY; do
+            [ -n "${!v}" ] || missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::empty deploy inputs:$missing"
+            exit 1
+          fi
       - uses: google-github-actions/auth@v3
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
