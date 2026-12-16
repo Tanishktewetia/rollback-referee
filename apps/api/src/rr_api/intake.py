@@ -135,7 +135,7 @@ async def process_push(session: AsyncSession, push: PubSubPush, now: datetime) -
 
     if inc.state == "open":
         return await _on_open(session, alert, service.id, live, event_id, now)
-    return await _on_close(session, live, event_id, occurred, now)
+    return await _on_close(session, live, event_id, occurred, now, service.id, inc.incident_id)
 
 
 async def _on_open(
@@ -166,6 +166,7 @@ async def _on_open(
             .where(
                 AlertEvent.provider == PROVIDER,
                 AlertEvent.provider_incident_key == inc.incident_id,
+                AlertEvent.service_id == service_id,
                 AlertEvent.event_type == "closed",
                 AlertEvent.incident_id.is_(None),
             )
@@ -249,9 +250,28 @@ async def _on_close(
     event_id: uuid.UUID,
     occurred: datetime,
     now: datetime,
+    service_id: uuid.UUID,
+    key: str,
 ) -> IntakeResult:
     if live is None:
-        # Close before open (or after the incident resolved): keep it for the open to adopt.
+        resolved = (
+            await session.execute(
+                select(Incident.id)
+                .where(
+                    Incident.service_id == service_id,
+                    Incident.provider_incident_key == key,
+                    Incident.state == IncidentState.RESOLVED.value,
+                )
+                .order_by(Incident.opened_at.desc())
+                .limit(1)
+            )
+        ).scalar_one_or_none()
+        if resolved is not None:
+            # The provider closing an incident the referee already resolved: it belongs to
+            # that lifecycle. Left orphaned, the next incident for the key would adopt it.
+            await _link(session, event_id, resolved)
+            return IntakeResult("duplicate", incident_id=resolved, detail="closed after resolve")
+        # Close before open: keep it for the open to adopt.
         return IntakeResult("orphan_close", detail="no live incident for this key yet")
 
     await _link(session, event_id, live.id)

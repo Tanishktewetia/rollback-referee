@@ -278,3 +278,31 @@ async def test_unknown_symptom_and_long_labels_still_open_an_incident(
     assert incident.symptom == "5xx_spike"
     assert len(incident.severity) <= 32
     assert opened.details["symptom_label"] == "latency_p99_regression_checkout_api"
+
+
+async def test_a_late_close_is_not_adopted_by_the_next_incident(
+    client: httpx.AsyncClient, sessions: Sessions, clock: FakeClock
+) -> None:
+    """Cloud Monitoring closes K after the referee already resolved it; hours later K
+    opens again. The new incident must start a fresh lifecycle, not inherit that close."""
+    started = clock.now() - timedelta(minutes=5)
+    first = push(alert_body(started=started), "m-1")
+    assert (await client.post("/internal/alerts/pubsub", json=first)).status_code == 204
+    async with sessions() as s:
+        old = (await s.execute(select(Incident))).scalar_one()
+    async with transaction(sessions) as s:
+        await s.execute(Incident.__table__.update().values(state=IncidentState.RESOLVED.value))
+    late_close = push(alert_body(state="closed", started=started, ended=clock.now()), "m-close")
+    assert (await client.post("/internal/alerts/pubsub", json=late_close)).status_code == 204
+    clock.advance(hours=3)
+    reopen = push(alert_body(started=clock.now()), "m-2")
+    assert (await client.post("/internal/alerts/pubsub", json=reopen)).status_code == 204
+    async with sessions() as s:
+        new = (await s.execute(select(Incident).where(Incident.id != old.id))).scalar_one()
+        close_owner = (
+            await s.execute(
+                select(AlertEvent.incident_id).where(AlertEvent.message_id == "m-close")
+            )
+        ).scalar_one()
+    assert new.closed_signal_at is None
+    assert close_owner == old.id
