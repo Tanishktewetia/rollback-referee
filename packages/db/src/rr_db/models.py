@@ -135,6 +135,7 @@ class Incident(Base):
             postgresql_where=text("state <> 'RESOLVED'"),
         ),
         Index("ix_incidents_state_opened", "state", "opened_at"),
+        Index("ix_incidents_opened_id", "opened_at", "id"),
     )
 
     id: Mapped[uuid.UUID] = _pk()
