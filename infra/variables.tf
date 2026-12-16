@@ -26,9 +26,20 @@ variable "billing_account" {
   default     = ""
 }
 
-variable "monthly_budget_usd" {
-  type    = number
-  default = 25
+variable "monthly_budget" {
+  type        = number
+  description = "Monthly budget alert amount, in budget_currency."
+  default     = 25
+}
+
+variable "budget_currency" {
+  type        = string
+  description = "The billing account's currency (gcloud billing accounts describe <id> --format='value(currencyCode)'); Google rejects any other."
+  default     = "USD"
+  validation {
+    condition     = can(regex("^[A-Z]{3}$", var.budget_currency))
+    error_message = "budget_currency is an ISO 4217 code such as USD or INR."
+  }
 }
 
 variable "model" {

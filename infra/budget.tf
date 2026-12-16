@@ -7,8 +7,8 @@ resource "google_billing_budget" "staging" {
   }
   amount {
     specified_amount {
-      currency_code = "USD"
-      units         = tostring(var.monthly_budget_usd)
+      currency_code = var.budget_currency
+      units         = tostring(var.monthly_budget)
     }
   }
   dynamic "threshold_rules" {
@@ -17,4 +17,13 @@ resource "google_billing_budget" "staging" {
       threshold_percent = threshold_rules.value
     }
   }
+}
+
+# CI applies this directory as the deployer, so it must be able to read and keep the
+# budget. costsManager manages budgets and reads costs; it can't change billing itself.
+resource "google_billing_account_iam_member" "deployer_budgets" {
+  count              = var.billing_account == "" ? 0 : 1
+  billing_account_id = var.billing_account
+  role               = "roles/billing.costsManager"
+  member             = "serviceAccount:${google_service_account.deployer.email}"
 }

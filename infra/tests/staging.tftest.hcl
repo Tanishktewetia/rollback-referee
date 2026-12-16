@@ -216,6 +216,23 @@ run "budget_alert_exists_when_billing_is_set" {
     condition     = length(google_billing_budget.staging) == 1 && google_billing_budget.staging[0].amount[0].specified_amount[0].units == "25"
     error_message = "a $25 monthly budget alert is created"
   }
+  assert {
+    # CI applies this directory too; without the role its plan can't read the budget.
+    condition     = google_billing_account_iam_member.deployer_budgets[0].role == "roles/billing.costsManager" && google_billing_account_iam_member.deployer_budgets[0].billing_account_id == "000000-000000-000000"
+    error_message = "the deployer can manage budgets on that billing account, and nothing more"
+  }
+}
+
+run "budget_is_in_the_billing_accounts_currency" {
+  # Google rejects a budget whose currency differs from the billing account's.
+  variables {
+    budget_currency = "INR"
+    monthly_budget  = 2000
+  }
+  assert {
+    condition     = google_billing_budget.staging[0].amount[0].specified_amount[0].currency_code == "INR" && google_billing_budget.staging[0].amount[0].specified_amount[0].units == "2000"
+    error_message = "the budget uses budget_currency and monthly_budget"
+  }
 }
 
 run "no_budget_without_a_billing_account" {
@@ -225,6 +242,10 @@ run "no_budget_without_a_billing_account" {
   assert {
     condition     = length(google_billing_budget.staging) == 0
     error_message = "the budget is skipped when no billing account is given"
+  }
+  assert {
+    condition     = length(google_billing_account_iam_member.deployer_budgets) == 0
+    error_message = "the deployer gets no billing role when there is no budget"
   }
 }
 

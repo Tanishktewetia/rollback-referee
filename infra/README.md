@@ -12,7 +12,7 @@ apply as a bring-up, not a redeploy.
 | `jobs.tf` | The Cloud Tasks queue that wakes the worker and executor, and Cloud Scheduler for the sweep and the business probe (every minute) |
 | `services.tf` | APIs, Artifact Registry, and Secret Manager containers for `rr-database-url` and `rr-azure-openai-key` (values are added by hand, never through Terraform state) |
 | `github.tf` | Workload Identity Federation for GitHub Actions: only `main` of this repository can impersonate `sa-deployer`. No JSON key exists. |
-| `budget.tf` | A billing budget alert (default $25/month) when `billing_account` is set |
+| `budget.tf` | A billing budget alert (default 25 a month, in `budget_currency`, which must be the billing account's currency) when `billing_account` is set |
 
 ## Testing without a cloud account
 
@@ -66,8 +66,9 @@ the direct host is IPv6-only, which Cloud Run can't reach by default, and the tr
 pooler on port 6543 breaks asyncpg's prepared statements, so the services refuse it.
 
 Then set the GitHub repository variables `GCP_PROJECT_ID`, `GCP_WIF_PROVIDER` and
-`GCP_DEPLOYER_SA` from `terraform output`, plus `SUPABASE_URL`, `SUPABASE_ANON_KEY` and
-`SUPABASE_JWKS_URL` from the Supabase project (the URL and anon key are public values that
+`GCP_DEPLOYER_SA` from `terraform output`, `BILLING_ACCOUNT`, `BUDGET_CURRENCY` and
+`MONTHLY_BUDGET` as in `staging.tfvars` (otherwise CI's apply removes the budget), plus
+`SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_JWKS_URL` from the Supabase project (the URL and anon key are public values that
 get compiled into the dashboard bundle). From then on CI calls `.github/workflows/deploy.yml`
 after every green run for a push to `main` (never for a pull request, forks included): it
 builds the images, runs the migrations as a Cloud Run job and applies Terraform. Set `ONCALL_EMAIL` too, or the dead-letter alert has no one to tell.

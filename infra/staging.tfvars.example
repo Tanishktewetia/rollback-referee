@@ -5,4 +5,6 @@ azure_openai_base_url = "https://<resource>.openai.azure.com/openai/v1"
 supabase_jwks_url     = "https://<ref>.supabase.co/auth/v1/.well-known/jwks.json"
 dashboard_origin      = "https://rollback-referee.pages.dev"
 billing_account       = ""
+budget_currency       = "USD" # must match the billing account's currency
+monthly_budget        = 25
 oncall_email          = "oncall@example.com"
