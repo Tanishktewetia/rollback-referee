@@ -12,6 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import InterfaceError, OperationalError
 from sqlalchemy.exc import TimeoutError as PoolTimeout
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from rr_api.routes import actions, incidents, internal, session
 from rr_api.sweep import sweep
@@ -26,6 +27,46 @@ log = get_logger(__name__)
 # or the host name briefly stopped resolving (asyncpg raises that DNS error unwrapped).
 # Saturation can also exhaust the API's local pool while Postgres is healthy.
 DATABASE_DOWN = (OperationalError, InterfaceError, ConnectionError, socket.gaierror, PoolTimeout)
+
+
+class DashboardReadLimit:
+    """Queue dashboard requests before they compete for database connections."""
+
+    def __init__(self, app: ASGIApp, limit: int = 40, wait_s: float = 8.0) -> None:
+        self.app = app
+        self.slots = asyncio.Semaphore(limit)
+        # At the lab's steady 150/s across three replicas, buffer up to 8 s of
+        # arrivals per replica. No waiting request holds a database connection.
+        self.capacity = asyncio.Semaphore(limit + 400)
+        self.wait_s = wait_s
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if (
+            scope["type"] != "http"
+            or scope["method"] != "GET"
+            or not scope["path"].startswith("/v1/")
+        ):
+            await self.app(scope, receive, send)
+            return
+        if not self.capacity.locked():
+            async with self.capacity:
+                try:
+                    async with asyncio.timeout(self.wait_s):
+                        await self.slots.acquire()
+                except TimeoutError:
+                    pass
+                else:
+                    try:
+                        await self.app(scope, receive, send)
+                    finally:
+                        self.slots.release()
+                    return
+        response = JSONResponse(
+            {"detail": "dashboard busy, retry shortly"},
+            status_code=503,
+            headers={"Retry-After": "2"},
+        )
+        await response(scope, receive, send)
 
 
 async def database_unavailable(request: Request, exc: Exception) -> JSONResponse:
@@ -55,10 +96,17 @@ async def _local_sweeper(app: FastAPI) -> None:
 
 def create_app(settings: Settings | None = None, clock: Clock | None = None) -> FastAPI:
     settings = settings or get_settings()
+    limit_reads = settings.sim_read_limits and settings.app_env in ("local", "test")
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-        engine = make_engine(settings.database_url, settings.db_pool_size)
+        # Bound checkout waits before the edge times out and retries a busy replica.
+        # This does not shorten queries or limit how long a transaction can run.
+        engine = make_engine(
+            settings.database_url,
+            settings.db_pool_size,
+            pool_timeout=8.0 if limit_reads else 30.0,
+        )
         app.state.engine = engine
         app.state.sessions = make_sessionmaker(engine)
         task = None
@@ -77,6 +125,12 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None) -> 
     app = FastAPI(title="Rollback Referee API", version="0.1.0", lifespan=lifespan)
     app.state.settings = settings
     app.state.clock = clock or SystemClock()
+    if limit_reads:
+        # Each read uses one connection. Stay within the reusable pool so a
+        # flood of reads doesn't consume the overflow needed by writes and sweeps.
+        # SQLAlchemy treats a pool size of zero as unbounded. Keep the lab's
+        # Cloud Run concurrency ceiling in that case.
+        app.add_middleware(DashboardReadLimit, limit=min(settings.db_pool_size or 40, 40))
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,

@@ -67,6 +67,7 @@ class Settings(BaseSettings):
     run_admin: Literal["fake", "gcp", "sim"] = "fake"
     # The simulated Cloud Run region in sim/ (TELEMETRY=sim / RUN_ADMIN=sim); local only.
     sim_url: str = "http://simcloud:8080"
+    sim_read_limits: bool = False  # experiment in the production-shaped Docker lab
     fake_run_admin_state: str | None = None  # JSON file so the fake survives restarts
 
     job_dispatch: Literal["poll", "cloud_tasks"] = "poll"

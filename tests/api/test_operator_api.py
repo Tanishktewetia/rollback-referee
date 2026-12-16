@@ -356,6 +356,116 @@ async def test_database_outage_is_503_not_500(deps: WorkerDeps, clock: FakeClock
         assert r.json() == {"detail": "database unavailable, retry shortly"}
 
 
+async def test_pool_exhaustion_is_bounded_and_recovers(deps: WorkerDeps, clock: FakeClock) -> None:
+    """A busy pool should give back pressure before the edge retries another replica."""
+    import asyncio
+    from contextlib import AsyncExitStack
+
+    settings = deps.settings.model_copy(update={"sim_read_limits": True})
+    app = create_app(settings, clock=clock)
+    transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(transport=transport, base_url="http://test") as client,
+    ):
+        session = await client.post("/v1/dev/session", json={"role": "viewer"})
+        headers = {"Authorization": f"Bearer {session.json()['token']}"}
+        async with AsyncExitStack() as held:
+            # Reserve the base pool and SQLAlchemy's ten overflow connections.
+            for _ in range(deps.settings.db_pool_size + 10):
+                await held.enter_async_context(app.state.engine.connect())
+            async with asyncio.timeout(12):
+                busy = await client.get("/v1/incidents", headers=headers)
+            assert busy.status_code == 503 and busy.headers["retry-after"] == "2"
+        assert (await client.get("/v1/incidents", headers=headers)).status_code == 200
+
+
+async def test_read_limit_preserves_writes_health_and_releases_on_cancel() -> None:
+    import asyncio
+
+    from fastapi import FastAPI
+
+    from rr_api.main import DashboardReadLimit
+
+    app = FastAPI()
+    app.add_middleware(DashboardReadLimit, limit=1, wait_s=0.05)
+    started = asyncio.Event()
+    finish = asyncio.Event()
+
+    @app.get("/v1/incidents")
+    async def read() -> str:
+        started.set()
+        await finish.wait()
+        return "ok"
+
+    @app.get("/health")
+    @app.post("/v1/actions/decision")
+    @app.post("/internal/alerts/pubsub")
+    async def other() -> str:
+        return "ok"
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app), base_url="http://test"
+    ) as c:
+        first = asyncio.create_task(c.get("/v1/incidents"))
+        try:
+            async with asyncio.timeout(3):
+                await started.wait()
+                busy = await c.get("/v1/incidents")
+                assert busy.status_code == 503 and busy.headers["retry-after"] == "2"
+                assert (await c.get("/health")).status_code == 200
+                assert (await c.post("/v1/actions/decision")).status_code == 200
+                assert (await c.post("/internal/alerts/pubsub")).status_code == 200
+        finally:
+            first.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await first
+        finish.set()
+        assert (await c.get("/v1/incidents")).status_code == 200
+
+
+async def test_read_limit_queues_brief_burst_before_rejecting() -> None:
+    import asyncio
+
+    from fastapi import FastAPI
+
+    from rr_api.main import DashboardReadLimit
+
+    app = FastAPI()
+    first_started = asyncio.Event()
+    finish = asyncio.Event()
+
+    @app.get("/v1/me")
+    async def me() -> str:
+        first_started.set()
+        await finish.wait()
+        return "ok"
+
+    limited = DashboardReadLimit(app, limit=1, wait_s=1)
+    transport = httpx.ASGITransport(app=limited)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+        async with asyncio.timeout(3):
+            first = asyncio.create_task(c.get("/v1/me"))
+            await first_started.wait()
+            second = asyncio.create_task(c.get("/v1/me"))
+            await asyncio.sleep(0)
+            assert not second.done()
+            finish.set()
+            assert (await first).status_code == (await second).status_code == 200
+
+
+async def test_dashboard_read_limit_is_opt_in_and_local(deps: WorkerDeps) -> None:
+    from rr_api.main import DashboardReadLimit
+
+    def enabled(**overrides: Any) -> bool:
+        app = create_app(deps.settings.model_copy(update=overrides))
+        return any(m.cls is DashboardReadLimit for m in app.user_middleware)
+
+    assert not enabled()
+    assert enabled(app_env="local", sim_read_limits=True)
+    assert not enabled(app_env="production", sim_read_limits=True)
+
+
 async def test_dashboard_reads_use_one_checkout_and_honor_revocation(
     api: httpx.AsyncClient, deps: WorkerDeps, clock: FakeClock, engine: AsyncEngine
 ) -> None:
@@ -429,3 +539,15 @@ async def test_timeline_empty_and_unknown_incident(
             )
         )
     assert (await api.get(url, headers=h)).json() == []
+
+
+@pytest.mark.parametrize(("pool", "slots"), [(5, 5), (1, 1), (0, 40), (50, 40)])
+async def test_lab_read_limit_respects_reusable_pool(
+    deps: WorkerDeps, pool: int, slots: int
+) -> None:
+    from rr_api.main import DashboardReadLimit
+
+    settings = deps.settings.model_copy(update={"db_pool_size": pool, "sim_read_limits": True})
+    app = create_app(settings)
+    middleware = next(m for m in app.user_middleware if m.cls is DashboardReadLimit)
+    assert middleware.kwargs["limit"] == slots
