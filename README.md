@@ -90,7 +90,7 @@ flowchart LR
 - **Policy.** A pure function with 100% branch coverage. The model can recommend a rollback, but it can never make one eligible.
 - **Approval.** An operator approves the literal traffic change, bound to a proposal hash and an expected version. Proposals expire after 10 minutes, and one that goes stale is refused with a 409 that gives the reason.
 - **Execution.** The change is applied only if the service etag still matches. A timeout leaves the action `UNKNOWN` and triggers a reconcile; it never triggers a blind retry ([ADR 0008](docs/decisions/0008-executor-never-retries-blindly.md)).
-- **Verification.** The incident resolves only when the last 3 one-minute windows are each under 1% 5xx, those windows hold at least 100 requests, and 3 synthetic checkouts pass in a row, all measured after the change. Low traffic and missing telemetry escalate; neither counts as a pass ([ADR 0009](docs/decisions/0009-recovery-needs-three-signals.md)).
+- **Verification.** The incident resolves only when the last 3 one-minute windows are each under 1% 5xx, those windows hold at least 100 requests, and 3 synthetic checkouts pass in a row, all measured after the change. A window counts only once a second read a minute later returns the same counts, because a late 5xx point looks just like a clean minute. Low traffic and missing telemetry escalate; neither counts as a pass ([ADR 0009](docs/decisions/0009-recovery-needs-three-signals.md)).
 
 ## Dashboard
 

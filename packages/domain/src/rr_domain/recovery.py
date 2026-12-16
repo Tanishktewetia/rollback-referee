@@ -10,17 +10,24 @@ Pass, all of:
 - the business probe passed at least 3 times in a row
 - every window starts after ``observe_from`` and ends at least 3 minutes before now
   (metric ingestion delay), and none of them is missing points
+- each of those windows was read with the same counts at least a minute earlier. A
+  minute with no 5xx has no 5xx point at all, so a 5xx point that arrives late looks
+  exactly like a clean minute; only a second read can show it. Errors need no second
+  read: a 5xx point that has arrived is real, and it blocks a pass in any window.
 
 Until the deadline (10 minutes of observation after the 3-minute lag) the result is
-``pending``. At the deadline it is ``telemetry_unavailable`` if reads failed or windows
-are missing, ``inconclusive_low_traffic`` if fewer than 100 requests arrived, and
-``recovery_failed`` otherwise. Not enough traffic is never a pass.
+``pending``. At the deadline it is ``telemetry_unavailable`` if reads failed, windows
+are missing or the clean windows were never confirmed by a second read,
+``inconclusive_low_traffic`` if fewer than 100 requests arrived, and ``recovery_failed``
+otherwise. Not enough traffic is never a pass.
 """
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+from collections.abc import Sequence
+from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timedelta
+from itertools import takewhile
 from typing import Any, Literal
 
 from rr_domain.schemas import ProbeResult, RevisionSeries
@@ -39,6 +46,8 @@ class RecoveryConfig:
     min_probe_streak: int = 3
     ingestion_lag: timedelta = timedelta(minutes=3)
     observation: timedelta = timedelta(minutes=10)
+    # How much older the read that confirms a window's counts must be.
+    confirm_after: timedelta = timedelta(minutes=1)
 
     def deadline(self, observe_from: datetime) -> datetime:
         return observe_from + self.ingestion_lag + self.observation
@@ -54,6 +63,8 @@ class Window:
     requests: int
     errors: int
     missing: bool
+    # When a read first returned exactly these counts for this minute.
+    first_seen: datetime | None = None
 
     @property
     def error_rate(self) -> float | None:
@@ -62,9 +73,29 @@ class Window:
     def to_json(self) -> dict[str, Any]:
         d = asdict(self)
         d["start"], d["end"] = self.start.isoformat(), self.end.isoformat()
+        d["first_seen"] = self.first_seen.isoformat() if self.first_seen else None
         rate = self.error_rate
         d["error_rate_pct"] = round(rate * 100, 2) if rate is not None else None
         return d
+
+    @classmethod
+    def from_json(cls, d: dict[str, Any]) -> Window:
+        seen = d.get("first_seen")
+        return cls(
+            start=datetime.fromisoformat(d["start"]),
+            end=datetime.fromisoformat(d["end"]),
+            requests=int(d["requests"]),
+            errors=int(d["errors"]),
+            missing=bool(d["missing"]),
+            first_seen=datetime.fromisoformat(seen) if seen else None,
+        )
+
+    def same_counts(self, other: Window) -> bool:
+        return (self.requests, self.errors, self.missing) == (
+            other.requests,
+            other.errors,
+            other.missing,
+        )
 
 
 @dataclass(frozen=True)
@@ -106,6 +137,30 @@ def build_windows(
     return out
 
 
+def stamp_first_seen(
+    windows: list[Window], previous: Sequence[Window], now: datetime
+) -> tuple[list[Window], list[str]]:
+    """Carry ``first_seen`` over from the previous read where the counts match.
+
+    Returns the stamped windows and one note per minute whose counts changed.
+    """
+    before = {w.start: w for w in previous}
+    out: list[Window] = []
+    changed: list[str] = []
+    for w in windows:
+        prior = before.get(w.start)
+        seen = now
+        if prior is not None and prior.same_counts(w):
+            seen = prior.first_seen or now
+        elif prior is not None:
+            changed.append(
+                f"{w.start:%H:%M} changed from {prior.requests} requests / {prior.errors} 5xx "
+                f"to {w.requests} / {w.errors} between reads"
+            )
+        out.append(replace(w, first_seen=seen))
+    return out, changed
+
+
 def probe_streak(probes: list[ProbeResult], since: datetime) -> int:
     streak = 0
     for p in sorted((p for p in probes if p.at >= since), key=lambda p: p.at, reverse=True):
@@ -127,11 +182,15 @@ def evaluate_recovery(
     now: datetime,
     telemetry_error: str | None = None,
     config: RecoveryConfig | None = None,
+    previous: Sequence[Window] = (),
 ) -> RecoveryResult:
+    """``previous`` is the last read's windows (with ``first_seen``), if any."""
     cfg = config or RECOVERY_POLICIES["v1"]
     deadline = cfg.deadline(observe_from)
     at_deadline = now >= deadline
-    windows = build_windows(series or [], observe_from, now, cfg.ingestion_lag)
+    windows, changed = stamp_first_seen(
+        build_windows(series or [], observe_from, now, cfg.ingestion_lag), previous, now
+    )
     streak = probe_streak(probes or [], observe_from)
     last = windows[-cfg.windows :] if len(windows) >= cfg.windows else []
     requests = sum(w.requests for w in last)
@@ -174,7 +233,57 @@ def evaluate_recovery(
         checks.append(f"probe passed {streak} times in a row (need {cfg.min_probe_streak})")
 
     if not problems:
-        return result("recovered", checks)
+        # The newest windows look clean. A pass needs that on windows a second read has
+        # confirmed: the leading run of windows whose counts held for confirm_after.
+        confirmed = list(
+            takewhile(
+                lambda w: w.first_seen is not None and now - w.first_seen >= cfg.confirm_after,
+                windows,
+            )
+        )
+        decisive = confirmed[-cfg.windows :] if len(confirmed) >= cfg.windows else []
+        clean = [
+            w
+            for w in decisive
+            if not w.missing and w.requests > 0 and (w.error_rate or 0) < cfg.max_error_rate
+        ]
+        decisive_requests = sum(w.requests for w in decisive)
+        # A 5xx point that has arrived is real, confirmed or not.
+        erroring = [
+            w
+            for w in windows[len(confirmed) :]
+            if not w.missing and (w.error_rate or 0) >= cfg.max_error_rate
+        ]
+        if (
+            decisive
+            and not erroring
+            and len(clean) == cfg.windows
+            and decisive_requests >= cfg.min_requests
+        ):
+            rates = ", ".join(_pct(w.error_rate) for w in decisive)
+            return result(
+                "recovered",
+                [
+                    f"last {cfg.windows} confirmed windows under {_pct(cfg.max_error_rate)} "
+                    f"({rates})",
+                    f"{decisive_requests} requests across them (need {cfg.min_requests})",
+                    checks[-1],
+                ],
+            )
+        if erroring:
+            problems.append(
+                f"5xx at or above {_pct(cfg.max_error_rate)} in {len(erroring)} window"
+                f"{'s' if len(erroring) > 1 else ''} not yet confirmed "
+                f"({', '.join(f'{w.start:%H:%M}' for w in erroring)})"
+            )
+        else:
+            problems.append(
+                f"the last {cfg.windows} clean windows are not yet confirmed by a second read "
+                f"{int(cfg.confirm_after.total_seconds())} s later"
+            )
+        if at_deadline:
+            return result("telemetry_unavailable", [*problems, *changed])
+    problems.extend(changed)
     if not at_deadline:
         return result("pending", problems)
     if telemetry_error or series is None or probes is None or not last:

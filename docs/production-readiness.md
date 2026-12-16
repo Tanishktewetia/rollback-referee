@@ -48,9 +48,8 @@ These need a real project. Each one is a staging gate, not a guess:
 - The lab's throughput numbers come from one shared laptop. They show the relative
   effect of changes, not production capacity.
 - An automated review produced 255 edge-case leads; [the register](edge-cases.md) tracks
-  each one. Every critical and high lead is fixed, holds or is a documented limit, except
-  EC-POL-019 (a 5xx point that arrives late reads as zero errors). 64 medium and low leads
-  are open and 22 are unchecked.
+  each one. Every critical and high lead is fixed, partly fixed with the rest named, holds
+  or is a documented limit. 63 medium and low leads are open and 22 are unchecked.
 
 ## Path to production
 

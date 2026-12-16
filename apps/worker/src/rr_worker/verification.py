@@ -27,7 +27,7 @@ from rr_db.engine import transaction
 from rr_db.models import Action, Incident, Service, VerificationRun
 from rr_db.repositories import Conflict, audit, service_ref, transition_incident
 from rr_domain.ports import TelemetryError
-from rr_domain.recovery import RECOVERY_POLICIES, RecoveryResult, evaluate_recovery
+from rr_domain.recovery import RECOVERY_POLICIES, RecoveryResult, Window, evaluate_recovery
 from rr_domain.schemas import ProbeResult, RevisionSeries
 from rr_domain.states import IncidentState
 from rr_worker.investigation import WorkerDeps
@@ -91,6 +91,9 @@ async def run_verification(deps: WorkerDeps, job: jobs.ClaimedJob) -> None:
                 },
             )
         run_id = run.id
+        # The last read's windows: a window counts toward a pass only once a read at
+        # least a minute older returned the same counts (EC-POL-019).
+        previous = [Window.from_json(w) for w in run.windows or []]
         telemetry = deps.telemetry(incident, applied_at)
         ref = service_ref(service)
 
@@ -114,18 +117,21 @@ async def run_verification(deps: WorkerDeps, job: jobs.ClaimedJob) -> None:
         now=now,
         telemetry_error=error,
         config=cfg,
+        previous=previous,
     )
 
     async with transaction(deps.sessions) as s:
         await jobs.fence(s, job)
         run = await s.get(VerificationRun, run_id, with_for_update=True)
         assert run is not None
-        previous = len(run.windows or [])
-        run.windows = [w.to_json() for w in result.windows]
+        seen = len(run.windows or [])
+        if error is None and series is not None:
+            # A failed read keeps the last good windows, so it doesn't reset confirmation.
+            run.windows = [w.to_json() for w in result.windows]
         run.probe_results = [p.model_dump(mode="json") for p in (probes or [])][-20:]
         run.reasons = result.reasons
         run.outcome = result.outcome
-        if len(result.windows) > previous and result.windows:
+        if len(result.windows) > seen and result.windows:
             w = result.windows[-1]
             await audit(
                 s,

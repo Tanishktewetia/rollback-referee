@@ -9,14 +9,14 @@ Each fix commit adds or changes a test for the lead; the fixes from this pass we
 | Status | Leads |
 |---|---|
 | Fixed | 54 |
-| Partly fixed | 2 |
+| Partly fixed | 3 |
 | Holds (behaves correctly) | 110 |
 | Known limit (documented) | 3 |
-| Open | 64 (0 critical, 1 high, 40 medium, 23 low) |
+| Open | 63 (0 critical, 0 high, 40 medium, 23 low) |
 | Not checked | 22 |
 | **Total** | **255** |
 
-Critical and high leads still open: EC-POL-019. Not yet checked: none. Every other critical and high lead is fixed, partly fixed with the rest named, holds, or is a documented limit.
+Every critical and high lead is fixed, partly fixed with the rest named, holds, or is a documented limit.
 
 Statuses: **Fixed** has a commit and a test. **Holds** means the code (or, where noted, the platform) already behaves correctly. **Not checked** means the lead could not be confirmed either way.
 
@@ -90,7 +90,7 @@ Statuses: **Fixed** has a commit and a test. **Holds** means the code (or, where
 | EC-POL-008 | high | Migration marker is read only on the target revision; a marker on the suspect (the revision that ran the migration) is ignored | Fixed: Policy #2 |
 | EC-POL-012 | high | Canary with an abandoned older canary - GCP fallback picks the most recently created revision, not the one carrying the traffic | Fixed: Policy #4 |
 | EC-POL-013 | high | Known limit 1 - at a 100% deploy the previous revision's "incident window" sample is only the pre-switch seconds of the deploy minute, so the revision-signal gate compares sequential, not concurrent, traffic | Known limit (documented as known limit 1 in the README) |
-| EC-POL-019 | high | Late 5xx series - a minute whose 2xx point has arrived but whose 5xx point has not reads as 0% errors and can produce a false RESOLVED | Open (confirmed by reading the code: a missing 5xx point reads as zero errors; recovery also needs 3 passing probes, which narrows it) |
+| EC-POL-019 | high | Late 5xx series - a minute whose 2xx point has arrived but whose 5xx point has not reads as 0% errors and can produce a false RESOLVED | Partly fixed (Policy #6 counts a window toward a pass only once two reads a minute apart agree; a 5xx point later than both reads still slips through, with the probe streak as the backstop) |
 | EC-POL-009 | medium | The "5 consecutive probes on the target" alternative of target health is unreachable in GCP | Open |
 | EC-POL-010 | medium | Compatibility gate is a rubber stamp - Terraform labels every revision rollback-compatible=true | Open |
 | EC-POL-018 | medium | A present window with 0 requests counts as a clean (<1%) window | Open |
