@@ -55,6 +55,9 @@ log = get_logger(__name__)
 
 OPERATION_TIMEOUT_S = 120.0
 RECONCILE_AFTER = timedelta(seconds=30)
+# An action still UNKNOWN this long after the attempt needs a human: the rollback may or
+# may not be live, and Run Admin keeps refusing to say (ADR 0013).
+ESCALATE_UNKNOWN_AFTER = timedelta(minutes=10)
 
 RunAdminFactory = Callable[[Incident, Service], RunAdminPort]
 
@@ -327,6 +330,30 @@ async def _escalate(s: AsyncSession, inc: Incident, reason: str, now: datetime) 
         return
 
 
+async def _escalate_unconfirmed(
+    s: AsyncSession, action_id: uuid.UUID, now: datetime, error: str
+) -> None:
+    loaded = await _load(s, action_id)
+    if loaded is None or loaded.incident.state != IncidentState.REMEDIATING.value:
+        return
+    minutes = int(ESCALATE_UNKNOWN_AFTER.total_seconds() // 60)
+    await _escalate(
+        s,
+        loaded.incident,
+        f"cannot confirm whether the rollback is live: Run Admin reads have failed for "
+        f"{minutes}+ minutes ({error}). Check the service's traffic split by hand.",
+        now,
+    )
+    await audit(
+        s,
+        incident_id=loaded.incident.id,
+        actor="executor",
+        event_type="action_unconfirmed",
+        now=now,
+        details={"action_id": str(action_id), "error": error},
+    )
+
+
 async def _recover_interruption(
     s: AsyncSession, job: jobs.ClaimedJob, action: Action, now: datetime
 ) -> bool:
@@ -411,6 +438,7 @@ async def run_reconcile(deps: ExecutorDeps, job: jobs.ClaimedJob) -> None:
         a = loaded.action
         before, after, etag = a.before_traffic, a.after_traffic, a.service_etag
         op_name, retried = a.provider_operation, a.retried
+        unknown_since, escalated = a.updated_at, loaded.incident.state == "ESCALATED"
         admin = deps.run_admin(loaded.incident, loaded.service)
         ref = loaded.ref
 
@@ -420,10 +448,14 @@ async def run_reconcile(deps: ExecutorDeps, job: jobs.ClaimedJob) -> None:
         if op_name:
             op = await admin.get_operation(op_name)
     except (RunAdminError, RunAdminTimeout) as exc:
-        # Still can't tell. Leave it UNKNOWN; the sweep tries again.
+        # Still can't tell. Leave it UNKNOWN; the sweep tries again. Past the limit, a
+        # human is told once; reconciling continues only to record what happened.
+        now = deps.clock.now()
         async with transaction(deps.sessions) as s:
             await jobs.fence(s, job)
-            await jobs.complete(s, job, deps.clock.now())
+            if now - unknown_since >= ESCALATE_UNKNOWN_AFTER:
+                await _escalate_unconfirmed(s, action_id, now, str(exc))
+            await jobs.complete(s, job, now)
         log.warning("reconcile_read_failed", error=str(exc))
         return
 
@@ -438,6 +470,15 @@ async def run_reconcile(deps: ExecutorDeps, job: jobs.ClaimedJob) -> None:
         await _finish(deps, job, action_id, ActionState.FAILED, f"operation failed: {op.error}")
     elif now_split == split(after):
         await _finish(deps, job, action_id, ActionState.APPLIED, None)
+    elif now_split == split(before) and escalated:
+        # Never write once a human has been handed the incident.
+        await _finish(
+            deps,
+            job,
+            action_id,
+            ActionState.FAILED,
+            "not applied, and not retried: the incident was escalated while unconfirmed",
+        )
     elif now_split == split(before) and snap.etag == etag and not retried:
         async with transaction(deps.sessions) as s:
             await jobs.fence(s, job)

@@ -253,3 +253,59 @@ async def test_reconcile_waits_for_inflight_operation(
     action, incident, _ = await _state(deps, a.id)
     assert action.state == "APPLIED" and incident.state == "VERIFYING"
     assert admin.calls.count("update_traffic") == 1
+
+
+async def test_unconfirmable_rollback_escalates_and_is_never_retried_after(
+    deps: WorkerDeps, executor: ExecutorDeps, clock: FakeClock, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Provider reads keep failing after an ambiguous write: a human must be told, and
+    once they are, the executor records what happened but writes nothing more."""
+    from rr_api.sweep import sweep
+    from rr_domain.ports import RunAdminError, ServiceRef, ServiceSnapshot
+    from rr_domain.schemas import TrafficTarget
+
+    a = await proposal(deps, await investigate(deps, "revision_regression_01"))
+    await approve(deps, a)
+
+    async def lost(
+        admin: FakeRunAdmin, ref: ServiceRef, traffic: list[TrafficTarget], etag: str
+    ) -> Operation:
+        admin.calls.append("update_traffic")
+        raise RunAdminTimeout("no reply, and nothing was written")
+
+    async def unreadable(admin: FakeRunAdmin, ref: ServiceRef) -> ServiceSnapshot:
+        raise RunAdminError("reads failing")
+
+    monkeypatch.setattr(FakeRunAdmin, "update_traffic", lost)
+    assert await run_one(executor, HANDLERS)  # execute: ambiguous write -> UNKNOWN
+    with monkeypatch.context() as patch:
+        patch.setattr(FakeRunAdmin, "get_service", unreadable)
+        clock.advance(seconds=30)
+        assert await run_one(executor, HANDLERS)  # reconcile: cannot read
+        action, incident, _ = await _state(deps, a.id)
+        assert action.state == "UNKNOWN" and incident.state == "REMEDIATING"
+        for _ in range(5):  # the sweep keeps asking for another look
+            clock.advance(minutes=3)
+            await sweep(deps.sessions, clock.now())
+            while await run_one(executor, HANDLERS):
+                pass
+        action, incident, _ = await _state(deps, a.id)
+        assert action.state == "UNKNOWN"
+        assert incident.state == "ESCALATED"
+        assert "cannot confirm" in (incident.escalation_reason or "")
+
+    # Reads recover and show the write never landed: record it, don't retry it.
+    clock.advance(minutes=3)
+    await sweep(deps.sessions, clock.now())
+    while await run_one(executor, HANDLERS):
+        pass
+    action, incident, _ = await _state(deps, a.id)
+    assert action.state == "FAILED" and incident.state == "ESCALATED"
+    assert _fake(executor, action, incident).calls.count("update_traffic") == 1
+    async with deps.sessions() as s:
+        events = (
+            await s.scalars(
+                select(AuditEvent.event_type).where(AuditEvent.incident_id == incident.id)
+            )
+        ).all()
+    assert events.count("action_unconfirmed") == 1

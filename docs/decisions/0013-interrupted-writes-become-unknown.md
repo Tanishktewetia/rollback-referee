@@ -28,6 +28,10 @@ while it can still change traffic.
 reconciliation shows the first did nothing (ADR 0008). In the lab, an executor was
 killed right after its write: the action went UNKNOWN about 153 s later and APPLIED
 about 31 s after that, with one write. An injected 500 before the write reached APPLIED
-in about 33 s with exactly one write. One gap remains open: a provider whose reads keep
-failing leaves the action UNKNOWN until someone looks at it, and there is no escalation
-timer for that yet.
+in about 33 s with exactly one write.
+
+If Run Admin's reads keep failing, the action stays UNKNOWN, because nobody knows whether
+the rollback is live. After 10 minutes the incident is escalated once, with a reason that
+says to check the split by hand. From then on reconcile only records what happened: if it
+later finds the write never landed, the action is FAILED, never retried, because the
+incident now belongs to a human.
