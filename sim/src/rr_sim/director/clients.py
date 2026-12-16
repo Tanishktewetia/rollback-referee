@@ -8,12 +8,18 @@ from typing import Any
 
 import httpx
 
+# uvicorn closes an idle keep-alive connection after 5 s, and httpx also keeps one for 5 s.
+# A request sent on a connection the server is closing at that moment gets "Server
+# disconnected without sending a response". Dropping idle connections sooner on our side
+# removes that race.
+_LIMITS = httpx.Limits(keepalive_expiry=2.0)
+
 
 class RefereeClient:
     """The operator's view: the public /v1 API through the edge load balancer."""
 
     def __init__(self, base_url: str, email: str, role: str = "operator") -> None:
-        self.http = httpx.AsyncClient(base_url=base_url, timeout=20.0)
+        self.http = httpx.AsyncClient(base_url=base_url, timeout=20.0, limits=_LIMITS)
         self.email = email
         self.role = role
         self.token: str | None = None
@@ -73,7 +79,7 @@ class CloudClient:
     """The simulated region's control plane (deploys, load, faults) and its state."""
 
     def __init__(self, base_url: str) -> None:
-        self.http = httpx.AsyncClient(base_url=base_url, timeout=20.0)
+        self.http = httpx.AsyncClient(base_url=base_url, timeout=20.0, limits=_LIMITS)
 
     async def create_service(self, project: str, **body: Any) -> dict[str, Any]:
         resp = await self.http.post("/control/services", json={"project": project, **body})
@@ -99,7 +105,14 @@ class CloudClient:
         return resp.json()  # type: ignore[no-any-return]
 
     async def state(self, project: str) -> dict[str, Any]:
-        resp = await self.http.get(self._path(project))
+        for attempt in range(3):  # a read: safe to send again after a dropped connection
+            try:
+                resp = await self.http.get(self._path(project))
+                break
+            except httpx.TransportError:
+                if attempt == 2:
+                    raise
+                await asyncio.sleep(1 + attempt)
         resp.raise_for_status()
         return resp.json()  # type: ignore[no-any-return]
 
