@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import errno
 import socket
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
@@ -27,7 +28,20 @@ log = get_logger(__name__)
 # Raised while Postgres is restarting or failing over: the connection dropped or was refused,
 # or the host name briefly stopped resolving (asyncpg raises that DNS error unwrapped).
 # Saturation can also exhaust the API's local pool while Postgres is healthy.
-DATABASE_DOWN = (OperationalError, InterfaceError, ConnectionError, socket.gaierror, PoolTimeout)
+# A blackholed host gives a connect TimeoutError or an unreachable-route OSError instead.
+DATABASE_DOWN = (
+    OperationalError,
+    InterfaceError,
+    ConnectionError,
+    socket.gaierror,
+    PoolTimeout,
+    TimeoutError,
+)
+# OSError covers local failures too (a missing file is a bug, not an outage): only these
+# network errors mean the database can't be reached.
+NETWORK_ERRNOS = frozenset(
+    {errno.EHOSTUNREACH, errno.ENETUNREACH, errno.ENETDOWN, errno.EHOSTDOWN, errno.ETIMEDOUT}
+)
 
 
 class DashboardReadLimit:
@@ -83,6 +97,13 @@ async def database_unavailable(request: Request, exc: Exception) -> JSONResponse
         status_code=503,
         headers={"Retry-After": "2"},
     )
+
+
+async def os_error(request: Request, exc: Exception) -> JSONResponse:
+    if isinstance(exc, OSError) and exc.errno in NETWORK_ERRNOS:
+        return await database_unavailable(request, exc)
+    log.exception("unhandled_os_error", path=request.url.path, exc_info=exc)
+    return JSONResponse({"detail": "Internal Server Error"}, status_code=500)
 
 
 async def _local_sweeper(app: FastAPI) -> None:
@@ -153,6 +174,7 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None) -> 
     )
     for exc in DATABASE_DOWN:
         app.add_exception_handler(exc, database_unavailable)
+    app.add_exception_handler(OSError, os_error)
     app.include_router(internal.router)
     app.include_router(incidents.router)
     app.include_router(actions.router)

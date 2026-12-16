@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import socket
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
@@ -367,7 +368,19 @@ async def test_database_outage_is_503_not_500(deps: WorkerDeps, clock: FakeClock
 
     dropped = OperationalError("SELECT 1", {}, Exception("connection was closed"))
     unresolvable = socket.gaierror(-2, "Name or service not known")
-    for exc in (dropped, ConnectionRefusedError("refused"), unresolvable, PoolTimeout()):
+    # A blackholed Postgres: asyncpg's connect times out, or the route is gone (EC-API-031).
+    connect_timeout = TimeoutError()
+    unreachable = OSError(errno.EHOSTUNREACH, "No route to host")
+    no_network = OSError(errno.ENETUNREACH, "Network is unreachable")
+    for exc in (
+        dropped,
+        ConnectionRefusedError("refused"),
+        unresolvable,
+        PoolTimeout(),
+        connect_timeout,
+        unreachable,
+        no_network,
+    ):
 
         def down(exc: Exception = exc) -> Any:
             raise exc
@@ -380,6 +393,20 @@ async def test_database_outage_is_503_not_500(deps: WorkerDeps, clock: FakeClock
         assert r.status_code == 503, type(exc).__name__
         assert r.headers["retry-after"] == "2"
         assert r.json() == {"detail": "database unavailable, retry shortly"}
+
+
+async def test_a_local_os_error_is_still_a_server_error(deps: WorkerDeps, clock: FakeClock) -> None:
+    """Only network failures mean "database unavailable"; a missing file is a bug."""
+
+    def broken() -> Any:
+        raise FileNotFoundError(errno.ENOENT, "prompts/investigator_v2.md")
+
+    app = create_app(deps.settings, clock=clock)
+    app.state.sessions = broken
+    transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+        r = await c.get("/v1/incidents", headers=auth(deps, clock, "view-1"))
+    assert r.status_code == 500
 
 
 async def test_pool_exhaustion_is_bounded_and_recovers(deps: WorkerDeps, clock: FakeClock) -> None:
