@@ -5,14 +5,36 @@ from __future__ import annotations
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import InterfaceError, OperationalError
 
 from rr_api.routes import actions, incidents, internal, session
-from rr_common.logging import configure_logging
+from rr_common.logging import configure_logging, get_logger
 from rr_common.settings import Settings, get_settings
 from rr_db.engine import make_engine, make_sessionmaker
 from rr_domain.ports import Clock, SystemClock
+
+log = get_logger(__name__)
+
+# Raised while Postgres is restarting or failing over: the connection dropped or was refused.
+DATABASE_DOWN = (OperationalError, InterfaceError, ConnectionError)
+
+
+async def database_unavailable(request: Request, exc: Exception) -> JSONResponse:
+    """503, not 500, while the database is unreachable.
+
+    Found by the simulation lab's Postgres restart: these were answered 500, which reads as a
+    bug and pages someone. 503 with Retry-After says "try again shortly", which is what
+    Pub/Sub (it redelivers any non-2xx) and the dashboard (it polls) do anyway.
+    """
+    log.warning("database_unavailable", path=request.url.path, error=type(exc).__name__)
+    return JSONResponse(
+        {"detail": "database unavailable, retry shortly"},
+        status_code=503,
+        headers={"Retry-After": "2"},
+    )
 
 
 def create_app(settings: Settings | None = None, clock: Clock | None = None) -> FastAPI:
@@ -36,6 +58,8 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None) -> 
         allow_methods=["GET", "POST"],
         allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
     )
+    for exc in DATABASE_DOWN:
+        app.add_exception_handler(exc, database_unavailable)
     app.include_router(internal.router)
     app.include_router(incidents.router)
     app.include_router(actions.router)

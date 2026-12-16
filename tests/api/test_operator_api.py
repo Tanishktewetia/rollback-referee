@@ -329,3 +329,24 @@ async def test_detail_states_the_recovery_criteria(
         "ingestion_lag_min": 3,
         "observation_min": 10,
     }
+
+
+async def test_database_outage_is_503_not_500(deps: WorkerDeps, clock: FakeClock) -> None:
+    """Found by the simulation lab's Postgres restart: a dropped or refused connection
+    must read as "retry shortly", not as a server bug."""
+    from sqlalchemy.exc import OperationalError
+
+    dropped = OperationalError("SELECT 1", {}, Exception("connection was closed"))
+    for exc in (dropped, ConnectionRefusedError("refused")):
+
+        def down(exc: Exception = exc) -> Any:
+            raise exc
+
+        app = create_app(deps.settings, clock=clock)
+        app.state.sessions = down
+        transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as c:
+            r = await c.get("/v1/incidents", headers=auth(deps, clock, "view-1"))
+        assert r.status_code == 503, type(exc).__name__
+        assert r.headers["retry-after"] == "2"
+        assert r.json() == {"detail": "database unavailable, retry shortly"}
