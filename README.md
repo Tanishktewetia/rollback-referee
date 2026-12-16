@@ -33,6 +33,36 @@ What the numbers mean:
 
 Prompt v1 reached 26/30, abstaining correctly on only 1 of 5 fixtures with missing telemetry ([report](eval/results/2026-12-16-investigator_v1.md)). Rule 7 in v2 fixed that ([ADR 0011](docs/decisions/0011-prompt-v2-abstains-on-gaps.md)).
 
+## Simulation lab
+
+Fixtures prove the decisions; the [simulation lab](sim/) asks whether the whole system holds up when it runs replicated, under load, with parts failing. It runs locally and fully isolated in Docker:
+- the referee's production images, replicated: 2 API replicas behind an nginx load balancer, 3 workers and 2 executors
+- a simulated Cloud Run region serving real checkout traffic, with each fake commit deployed as a real build of the checkout service
+- a director that deploys bad commits, breaks dependencies, plays the operator and scores every decision against the region's actual traffic split
+
+Final run with the live model and chaos (worker, executor and API replicas killed and restarted mid-run): **14 of 14 scenarios passed, and all 6 database invariants held** ([report](sim/results/2026-12-16-scenarios-chaos-final.md)).
+- **Rolled back and proven:** bad canary, bad config, bad commit at 100%, Run Admin timing out after applying, and two operators approving 20 times at once. Each made exactly one traffic write, and the live split matched the approved change.
+- **Escalated, no write:** dependency outage after a clean deploy, telemetry down, a hole in baseline metrics, a teammate deploying while the proposal waited (STALE), rejection, and expiry.
+- **Refused to resolve:** a rollback that didn't fix things, and a service too quiet to prove recovery.
+
+Load suite, with thresholds fixed before the first run ([report](sim/results/2026-12-16-load.md)):
+- **Alert storm.** 400 alerts became exactly 400 incidents, with 400 finished investigations. The alerts went out as 1,271 Pub/Sub pushes, each open delivered 3 times and 71 closes arriving before their open, at 568 pushes/s with p95 191 ms and 0 errors. The queue drained in 63 s with a worker killed mid-drain.
+- **Operator reads.** 100 concurrent operators through the load balancer: 520 req/s, p95 162 ms, p99 258 ms, 0 errors.
+- **API replica killed under load.** 0 errors in 7,087 requests.
+- **Postgres restarted under load.** 24 requests were answered 503 while it was down, and reads recovered in 0.4 s with no container restarted.
+
+The lab found and fixed three problems in the referee:
+- the worker investigated before its metrics window covered the alert
+- a database outage was answered 500 instead of 503
+- the database host briefly not resolving during a restart was also answered 500
+
+It also found problems in its own harness, including a load client that measured itself rather than the API. All of these are listed in the [lab's README](sim/README.md#what-the-lab-found).
+
+What the lab does not prove:
+- **The Google adapters.** The sim adapters stand in for Cloud Monitoring, Logging and Run Admin, so the Google adapters are still unverified against a real project.
+- **Real scale.** Throughput numbers come from one laptop, with the workers on the replayed model during the load suite.
+- **Two known policy limits.** They are written up as [known limits](sim/README.md#what-the-lab-found): thin same-window evidence at a 100% deploy, and a quiet service being reported as missing telemetry.
+
 ## How it works
 
 ```mermaid
@@ -89,6 +119,8 @@ make check                          # ruff, mypy, pytest (unit + Postgres integr
 make eval                           # all 30 fixtures end to end, replayed, with the gates
 make eval MODEL=azure_openai ARGS="--runs 3 --report out.md --json out.json"
 npm --prefix apps/dashboard test    # dashboard component tests
+make e2e                            # browser tests (Playwright) against `make up`
+make sim-up && make sim             # the simulation lab: 14 scenarios, about 25 min
 ```
 
 ## Repository
@@ -102,6 +134,7 @@ packages/domain   pure logic: state machines, policy, recovery policy, proposal 
 packages/db       models, repositories, the Postgres job queue and job runner
 packages/telemetry  Cloud Monitoring / Logging / Run adapters and the fixture replayer
 eval              end-to-end harness, rule baseline, scoring, reports
+sim               simulation lab: simulated Cloud Run region, scenario director, load suite
 fixtures          30 labelled incidents in 6 families, with recorded model outputs
 services          demo checkout service and payments stub
 infra             Terraform for hosted staging (Cloud Run, Pub/Sub, Tasks, Scheduler, WIF)
