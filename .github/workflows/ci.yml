@@ -110,6 +110,53 @@ jobs:
           cache-from: type=gha,scope=dashboard
           cache-to: type=gha,mode=max,scope=dashboard
 
+  # The production images under docker compose, driven by a real browser: sign in, read a
+  # proposal as a viewer, see a blocked incident, approve as an operator and watch the
+  # executor apply it. Fixture telemetry and replayed model outputs: no secrets needed.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/dashboard/package-lock.json
+      - name: Start the stack
+        run: docker compose up -d --build --wait
+      - name: Register the service and fire two recorded incidents
+        run: |
+          docker compose exec -T api python -m rr_api.cli seed
+          uv run --frozen python -m rr_eval.replay revision_regression_01
+          uv run --frozen python -m rr_eval.replay shared_dependency_01
+          for i in $(seq 1 60); do
+            n=$(docker compose exec -T postgres psql -U referee -tAc \
+              "SELECT count(*) FROM incidents WHERE state IN ('AWAITING_APPROVAL','ESCALATED')")
+            [ "$n" -ge 2 ] && exit 0
+            sleep 2
+          done
+          docker compose logs worker | tail -50
+          exit 1
+      - name: Browser tests
+        working-directory: apps/dashboard
+        env:
+          DASHBOARD_URL: http://localhost:3000
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run e2e
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: apps/dashboard/playwright-report
+          retention-days: 7
+      - if: failure()
+        run: docker compose logs --tail 200
 
   terraform:
     runs-on: ubuntu-latest

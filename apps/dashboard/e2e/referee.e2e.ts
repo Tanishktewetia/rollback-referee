@@ -1,0 +1,50 @@
+import { expect, test, type Page } from '@playwright/test'
+
+// Needs a stack with two replayed incidents (see e2e/README.md):
+//   revision_regression_01 -> AWAITING_APPROVAL with an eligible rollback
+//   shared_dependency_01   -> ESCALATED, rollback blocked by policy
+
+async function signIn(page: Page, role: 'operator' | 'viewer', email: string) {
+  await page.goto('/')
+  await page.getByLabel('Email').fill(email)
+  await page.getByRole('radio', { name: role }).check()
+  await page.getByRole('button', { name: /sign in/i }).click()
+  await expect(page.getByRole('table')).toBeVisible()
+}
+
+async function openIncident(page: Page, state: string) {
+  const row = page.getByRole('row').filter({ hasText: state }).first()
+  await expect(row).toBeVisible()
+  await row.getByRole('link').first().click()
+  await expect(page.getByRole('heading', { name: 'Decision' }).or(page.getByText('Rollback blocked by policy'))).toBeVisible()
+}
+
+test('a viewer sees the proposal but cannot approve it', async ({ page }) => {
+  await signIn(page, 'viewer', 'e2e-viewer@example.com')
+  await openIncident(page, 'Awaiting approval')
+  await expect(page.getByText('Suspect revision checkout-00042-vop')).toBeVisible()
+  await expect(page.getByText('checkout-00041-kel: 50% -> 100%, checkout-00042-vop: 50% -> 0%')).toBeVisible()
+  await expect(page.getByText('Viewers can read the proposal; an operator approves or rejects it.')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0)
+})
+
+test('a blocked incident shows every reason and no approve button', async ({ page }) => {
+  await signIn(page, 'viewer', 'e2e-viewer@example.com')
+  await openIncident(page, 'Escalated')
+  await expect(page.getByText('Rollback blocked by policy')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0)
+})
+
+// Changes the shared incident, so it runs in its own project after the read-only ones.
+test('an operator approves the rollback and the incident moves on @approves', async ({ page }) => {
+  await signIn(page, 'operator', 'e2e-operator@example.com')
+  await openIncident(page, 'Awaiting approval')
+  await page.getByRole('button', { name: 'Approve' }).click()
+  await page.getByRole('button', { name: 'Confirm rollback' }).click()
+  await expect(page.getByText('Approved').first()).toBeVisible()
+  // The executor applies the change and verification starts.
+  await expect(page.getByRole('region', { name: 'Rollback' }).getByText('applied')).toBeVisible({ timeout: 60_000 })
+  await page.getByRole('navigation', { name: 'Incident sections' }).getByRole('link', { name: 'Timeline' }).click()
+  await expect(page.getByText('Traffic update sent')).toBeVisible()
+  await expect(page.getByText('Traffic change applied')).toBeVisible()
+})

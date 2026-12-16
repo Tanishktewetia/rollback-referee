@@ -1,4 +1,4 @@
-.PHONY: install lint typecheck test check up down seed migrate replay eval
+.PHONY: install lint typecheck test check up down seed migrate replay eval e2e
 
 install:            ## Install all Python and dashboard dependencies
 	uv sync --all-packages
@@ -35,3 +35,8 @@ replay:             ## make replay FIXTURE=revision_regression_01 [ARGS=--duplic
 MODEL ?= replay
 eval:               ## make eval [MODEL=replay] [ARGS="--report eval/results/<date>.md"]
 	MODEL=$(MODEL) uv run python -m rr_eval.runner $(ARGS)
+
+e2e:                ## browser tests against `make up` with both demo incidents replayed
+	uv run python -m rr_eval.replay revision_regression_01
+	uv run python -m rr_eval.replay shared_dependency_01
+	npm --prefix apps/dashboard run e2e
