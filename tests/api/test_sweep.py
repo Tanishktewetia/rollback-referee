@@ -204,3 +204,28 @@ async def test_a_job_that_never_finishes_its_lease_fails_and_escalates(
     assert incident.state == "ESCALATED"
     assert "investigate job failed after 5 attempts" in (incident.escalation_reason or "")
     assert events.count("incident_escalated") == 1
+
+
+async def test_a_job_whose_task_was_lost_is_dispatched_again_next_minute(
+    deps: WorkerDeps, clock: FakeClock, database_url: str
+) -> None:
+    """EC-JOB-018: Cloud Tasks keeps a used task name for about an hour. If the queue
+    gave up on a task (worker down for its three attempts), the job stayed pending and
+    every sweep rebuilt the same name and got AlreadyExists."""
+    a = await proposal(deps, await investigate(deps, "revision_regression_01"))
+    await approve(deps, a)
+    settings = settings_for(
+        database_url,
+        job_dispatch="cloud_tasks",
+        cloud_tasks_queue="projects/p/locations/l/queues/rr-jobs",
+        tasks_service_account="tasks@p.iam.gserviceaccount.com",
+        worker_url="https://worker.example",
+        executor_url="https://executor.example",
+    )
+    fake = FakeTasks()
+    d = CloudTasksDispatcher(settings, fake)
+    first = await sweep(deps.sessions, clock.now(), d)
+    assert first.dispatched >= 1
+    clock.advance(minutes=1)  # the task was dropped; the job is still pending
+    again = await sweep(deps.sessions, clock.now(), d)
+    assert again.dispatched == first.dispatched

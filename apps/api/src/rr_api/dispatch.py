@@ -8,6 +8,7 @@ still due and dispatches it again.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any, Protocol
 
 from rr_common.logging import get_logger
@@ -39,8 +40,13 @@ class CloudTasksDispatcher:
             self._client = tasks_v2.CloudTasksAsyncClient()
         return self._client
 
-    async def dispatch(self, jobs: list[Job]) -> int:
+    async def dispatch(self, jobs: list[Job], now: datetime | None = None) -> int:
         s = self.settings
+        # Cloud Tasks keeps a used task name for about an hour, even after the queue gave up
+        # on it. The minute in the name dedups dispatches within a sweep minute and lets the
+        # next sweep send a job whose task was dropped. Claiming is still the guard: a job
+        # that is already running ignores a second task.
+        minute = int((now or datetime.now(UTC)).timestamp() // 60)
         if s.job_dispatch != "cloud_tasks" or not jobs:
             return 0
         if not s.cloud_tasks_queue or not s.tasks_service_account:
@@ -59,7 +65,8 @@ class CloudTasksDispatcher:
                 log.error("dispatch_no_target", job_type=job.type)
                 continue
             base = base.rstrip("/")
-            name = f"{s.cloud_tasks_queue}/tasks/{job.id.hex}-{int(job.next_run_at.timestamp())}"
+            due = int(job.next_run_at.timestamp())
+            name = f"{s.cloud_tasks_queue}/tasks/{job.id.hex}-{due}-{minute}"
             task = tasks_v2.Task(
                 name=name,
                 http_request=tasks_v2.HttpRequest(

@@ -100,5 +100,5 @@ async def sweep(
                 out.reconciles_queued += 1
         due = await jobs.due_job_ids(s, now) if dispatcher is not None else []
     if dispatcher is not None:
-        out.dispatched = await dispatcher.dispatch(due)
+        out.dispatched = await dispatcher.dispatch(due, now)
     return out
