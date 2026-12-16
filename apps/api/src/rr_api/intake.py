@@ -27,7 +27,7 @@ from rr_db import jobs
 from rr_db.models import Action, AlertEvent, Incident
 from rr_db.repositories import audit, find_service, transition_action, transition_incident
 from rr_domain.sanitize import sanitize
-from rr_domain.schemas import MonitoringAlert, PubSubPush
+from rr_domain.schemas import MonitoringAlert, PubSubPush, Symptom
 from rr_domain.states import ActionState, IncidentState
 
 PROVIDER = "cloud_monitoring"
@@ -177,6 +177,12 @@ async def _on_open(
     # The investigation waits for opened_at plus the ingestion lag, so a start time in the
     # future (clock skew, a bad payload) must not postpone it: it began by now at the latest.
     opened_at = min(alert.started() or now, now)
+    # An unknown symptom label (GCP allows 63 characters, the column holds 32) gets the
+    # default the worker would use anyway; the raw label is kept in the audit.
+    symptom_label = inc.policy_user_labels.get("symptom", Symptom.FIVE_XX_SPIKE.value)
+    known = {s.value for s in Symptom}
+    symptom = symptom_label if symptom_label in known else Symptom.FIVE_XX_SPIKE.value
+    fixture = inc.policy_user_labels.get("rr_fixture")
     close_at = orphan_close.occurred_at if orphan_close else None
     stmt = (
         insert(Incident)
@@ -185,10 +191,10 @@ async def _on_open(
             service_id=service_id,
             provider_incident_key=inc.incident_id,
             state=IncidentState.OPEN.value,
-            severity=(inc.severity or "unknown").lower(),
-            symptom=inc.policy_user_labels.get("symptom", "5xx_spike"),
+            severity=(inc.severity or "unknown").lower()[:32],
+            symptom=symptom,
             summary=inc.summary or inc.policy_name or "",
-            telemetry_source=inc.policy_user_labels.get("rr_fixture"),
+            telemetry_source=fixture[:128] if fixture else None,
             opened_at=opened_at,
             # A close stamped before the open (clock skew, a hand-written payload) would put
             # the verification deadline in the past: never record it earlier than the open.
@@ -231,6 +237,7 @@ async def _on_open(
             "provider_incident_key": inc.incident_id,
             "policy": inc.policy_name,
             "close_arrived_first": orphan_close is not None,
+            **({"symptom_label": symptom_label[:200]} if symptom != symptom_label else {}),
         },
     )
     return IntakeResult("created", incident_id=incident_id, job_id=job_id)

@@ -260,3 +260,21 @@ async def test_unstorable_characters_never_poison_intake(
     async with sessions() as s:
         incident = (await s.execute(select(Incident))).scalar_one()
     assert "\x00" not in incident.summary and "\ud800" not in incident.summary
+
+
+async def test_unknown_symptom_and_long_labels_still_open_an_incident(
+    client: httpx.AsyncClient, sessions: Sessions
+) -> None:
+    """GCP label values run to 63 characters; the symptom and severity columns hold 32."""
+    body = alert_body()
+    body["incident"]["policy_user_labels"]["symptom"] = "latency_p99_regression_checkout_api"
+    body["incident"]["severity"] = "S" * 40
+    assert (await client.post("/internal/alerts/pubsub", json=push(body, "m-s"))).status_code == 204
+    async with sessions() as s:
+        incident = (await s.execute(select(Incident))).scalar_one()
+        opened = (
+            await s.execute(select(AuditEvent).where(AuditEvent.event_type == "incident_opened"))
+        ).scalar_one()
+    assert incident.symptom == "5xx_spike"
+    assert len(incident.severity) <= 32
+    assert opened.details["symptom_label"] == "latency_p99_regression_checkout_api"
