@@ -97,9 +97,9 @@ const between = (from: string, to: string) => span(new Date(to).getTime() - new 
 export function buildTrace(d: IncidentDetail, events: TimelineEvent[], rows: EvidenceRow[], now: number): Stage[] {
   const i = d.incident
   const inv = d.investigation
-  const action = d.action
+  const latestAction = d.action
   const forInv = (e: TimelineEvent) => inv != null && e.details.investigation_id === inv.id
-  const forAction = (e: TimelineEvent) => action != null && e.details.action_id === action.id
+  const forAction = (e: TimelineEvent) => latestAction != null && e.details.action_id === latestAction.id
 
   // 1. Alert
   const opened = lastEvent(events, 'incident_opened')
@@ -199,9 +199,18 @@ export function buildTrace(d: IncidentDetail, events: TimelineEvent[], rows: Evi
     }
   }
 
+  // The detail carries the incident's latest action and every verification run, whichever
+  // attempt made them. After a re-investigation, only what came after this attempt's own
+  // policy decision belongs to its trace.
+  const since = evaluated ? events.indexOf(evaluated) : events.findIndex(forInv)
+  const sinceAt = new Date(evaluated?.at ?? inv?.started_at ?? i.opened_at).getTime()
+  const proposedAny = lastEvent(events, 'action_proposed', forAction)
+  const proposed = proposedAny && events.indexOf(proposedAny) > since ? proposedAny : undefined
+  const action = proposed ? latestAction : null
+
   // 5. Proposal
-  const proposed = lastEvent(events, 'action_proposed', forAction)
   const blocked = policy.status === 'failed'
+  const closedFirst = lastEvent(events, 'verification_requested', (e) => events.indexOf(e) > since)
   const proposal: Stage =
     action && proposed
       ? {
@@ -220,14 +229,18 @@ export function buildTrace(d: IncidentDetail, events: TimelineEvent[], rows: Evi
       : {
           id: 'proposal',
           title: 'Proposal',
-          status: blocked ? 'skipped' : 'waiting',
+          status: blocked || closedFirst ? 'skipped' : 'waiting',
           at: null,
-          summary: blocked ? 'Nothing proposed: the policy blocked it' : 'Made only when every gate passes',
+          summary: blocked
+            ? 'Nothing proposed: the policy blocked it'
+            : closedFirst
+              ? 'Not needed: the alert closed before a rollback was proposed'
+              : 'Made only when every gate passes',
           facts: [],
         }
 
   // 6. Human decision
-  let decision: Stage = { id: 'decision', title: 'Human decision', status: blocked ? 'skipped' : 'waiting', at: null, summary: 'An operator approves or rejects', facts: [] }
+  let decision: Stage = { id: 'decision', title: 'Human decision', status: blocked || closedFirst ? 'skipped' : 'waiting', at: null, summary: 'An operator approves or rejects', facts: [] }
   if (action && proposed) {
     const dec = action.decision
     const expired = lastEvent(events, 'action_expired', forAction)
@@ -301,14 +314,14 @@ export function buildTrace(d: IncidentDetail, events: TimelineEvent[], rows: Evi
       : {
           id: 'execution',
           title: 'Execution',
-          status: started || approved ? 'active' : decision.status === 'failed' || blocked ? 'skipped' : 'waiting',
+          status: started || approved ? 'active' : decision.status === 'failed' || decision.status === 'skipped' ? 'skipped' : 'waiting',
           at: started?.at ?? null,
           summary: started ? 'Moving traffic' : approved ? 'Queued for the executor' : 'Runs after approval',
           facts: [],
         }
 
   // 8. Verification
-  const run = d.verification.at(-1)
+  const run = d.verification.filter((r) => new Date(r.started_at).getTime() >= sinceAt).at(-1)
   const rp = d.recovery_policy
   const verification: Stage = run
     ? {

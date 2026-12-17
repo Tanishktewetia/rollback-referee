@@ -178,4 +178,52 @@ describe('decision trace', () => {
       'skipped',
     ])
   })
+
+  it('keeps a re-investigation apart from the attempt before it', () => {
+    // Attempt 1 proposed a rollback that expired; attempt 2 was blocked. The detail still
+    // carries attempt 1's action, because it is the incident's latest one.
+    const d = escalated({
+      action: { ...detail().action!, state: 'EXPIRED', expires_at: '2026-12-15T21:43:31Z' },
+      investigation: { ...detail().investigation!, id: 'inv-2', attempt: 2 },
+    })
+    const events = [
+      ...base,
+      eligible,
+      proposed,
+      ev('action_expired', '2026-12-15T21:43:31Z', { action_id: 'act-1' }),
+      ev('incident_escalated', '2026-12-15T21:43:31Z'),
+      ev('investigation_requested', '2026-12-15T21:50:00Z', { investigation_id: 'inv-2', attempt: 2 }),
+      ev('investigation_completed', '2026-12-15T21:51:00Z', { investigation_id: 'inv-2' }),
+      ev('policy_evaluated', '2026-12-15T21:51:00Z', {
+        investigation_id: 'inv-2',
+        outcome: 'blocked',
+        passed: ['scope'],
+        reasons: [CHECKS[1].problems[0]],
+        checks: CHECKS,
+      }),
+      ev('incident_escalated', '2026-12-15T21:51:00Z'),
+    ]
+    const stages = buildTrace(d, events, [], NOW)
+    expect(['policy', 'proposal', 'decision', 'execution'].map((id) => stage(stages, id as Stage['id']).status)).toEqual([
+      'failed',
+      'skipped',
+      'skipped',
+      'skipped',
+    ])
+  })
+
+  it('says no proposal was needed when the alert closed first', () => {
+    const d = detail()
+    d.incident = { ...d.incident, state: 'RESOLVED', active: false, resolved_at: '2026-12-15T21:45:00Z' }
+    d.action = null
+    const events = [
+      ...base,
+      eligible,
+      ev('verification_requested', PROPOSED, { reason: 'alert closed before any action' }),
+    ]
+    expect(stage(buildTrace(d, events, [], NOW), 'proposal')).toMatchObject({
+      status: 'skipped',
+      summary: 'Not needed: the alert closed before a rollback was proposed',
+    })
+  })
 })
