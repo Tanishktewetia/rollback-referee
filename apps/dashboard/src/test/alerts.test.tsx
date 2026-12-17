@@ -98,6 +98,26 @@ describe('approval alerts', () => {
     expect(shown).toHaveLength(1)
   })
 
+  it('keeps the banner when the browser refuses to build a notification', async () => {
+    FakeNotification.permission = 'granted'
+    localStorage.setItem(NOTIFY_KEY, 'on')
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden')
+    // Chrome on Android: Notification exists but its constructor throws.
+    class Throwing extends FakeNotification {
+      constructor() {
+        super('')
+        throw new TypeError('Illegal constructor')
+      }
+    }
+    vi.stubGlobal('Notification', Throwing)
+    const fetch = vi.spyOn(api, 'overview').mockResolvedValue(overview([pending('a')]))
+    const { client } = renderAt('/incidents', <ApprovalBanner />)
+    await screen.findByRole('region')
+    fetch.mockResolvedValue(overview([pending('a'), pending('b')]))
+    await act(() => client.invalidateQueries({ queryKey: ['overview'] }))
+    await waitFor(() => expect(screen.getByRole('region')).toHaveTextContent('(+1 more)'))
+  })
+
   it('asks the browser for permission only when the operator turns it on', async () => {
     vi.spyOn(api, 'overview').mockResolvedValue(overview([]))
     renderAt('/settings', <SettingsScreen />)

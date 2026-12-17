@@ -74,11 +74,18 @@ export function useApprovalNotifications(pending: PendingApproval[], loaded: boo
       if (seen.current.has(p.action_id)) continue
       seen.current.add(p.action_id)
       if (notifyState() !== 'on' || document.visibilityState === 'visible') continue
-      const n = new Notification(`${p.service}: rollback needs a decision`, {
-        body: `Back to ${p.target_revision}. Expires at ${utc(p.expires_at)} UTC.`,
-        tag: p.action_id,
-        requireInteraction: true,
-      })
+      let n: Notification
+      try {
+        n = new Notification(`${p.service}: rollback needs a decision`, {
+          body: `Back to ${p.target_revision}. Expires at ${utc(p.expires_at)} UTC.`,
+          tag: p.action_id,
+          requireInteraction: true,
+        })
+      } catch {
+        // Chrome on Android only notifies through a service worker and throws here.
+        // The banner still shows the proposal, so skip rather than take the page down.
+        continue
+      }
       n.onclick = () => {
         window.focus()
         void navigate(`/incidents/${p.incident_id}`)

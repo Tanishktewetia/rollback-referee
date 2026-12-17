@@ -38,7 +38,7 @@ export function OverviewScreen() {
           <>
             <Kpi label="Active now" value={o.active} to="/incidents?filter=active" hint={o.awaiting_approval ? `${o.awaiting_approval} need approval` : 'none waiting on you'} />
             <Kpi label="Opened" value={o.opened} to="/incidents" hint={`last ${o.window_days} days`} />
-            <Kpi label="Resolved" value={o.resolved} to="/incidents?filter=resolved" hint={pct(o.resolved)} />
+            <Kpi label="Resolved" value={o.resolved} to="/incidents?filter=resolved" hint={`last ${o.window_days} days`} />
             <Kpi label="Escalated" value={o.escalated} to="/incidents?filter=escalated" hint={pct(o.escalated)} tone={o.escalated ? 'bad' : undefined} />
             <Kpi
               label="Median time to resolve"
