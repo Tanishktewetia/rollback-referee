@@ -254,3 +254,25 @@ export interface ServiceActivity {
   rollbacks_in_window: number
   last_incident_at: string | null
 }
+
+export interface AuditRow {
+  seq: number
+  at: string
+  actor: string
+  event_type: string
+  incident_id: string | null
+  service: string | null
+  correlation_id: string | null
+  details: Record<string, unknown>
+}
+
+export interface AuditPage {
+  items: AuditRow[]
+  next_cursor: number | null
+}
+
+export interface AuditFilters {
+  event_type?: string
+  actor?: string
+  service?: string
+}

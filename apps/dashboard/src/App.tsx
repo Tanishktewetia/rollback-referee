@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router'
 import { Layout } from './components/Layout'
 import { useAuth } from './lib/session'
+import { AuditLogScreen } from './screens/AuditLog'
 import { IncidentDetailScreen } from './screens/IncidentDetail'
 import { IncidentListScreen } from './screens/IncidentList'
 import { OverviewScreen } from './screens/Overview'
@@ -28,6 +29,7 @@ export default function App() {
         <Route path="incidents/:id" element={<IncidentDetailScreen tab="overview" />} />
         <Route path="incidents/:id/timeline" element={<IncidentDetailScreen tab="timeline" />} />
         <Route path="services" element={<ServicesScreen />} />
+        <Route path="audit" element={<AuditLogScreen />} />
         <Route path="*" element={<Navigate to="/overview" replace />} />
       </Route>
     </Routes>

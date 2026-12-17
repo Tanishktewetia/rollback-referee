@@ -12,6 +12,7 @@ import { Button, Card, Empty, ErrorNote, Mono, Skeleton, Stat } from '../compone
 import { cx } from '../lib/cx'
 import { Verification } from '../components/Verification'
 import { ApiError, api } from '../lib/api'
+import { saveText } from '../lib/download'
 import { useAuth } from '../lib/session'
 import { ago, humanize, incidentDuration, utcDate } from '../lib/format'
 import { useNow } from '../lib/hooks'
@@ -205,14 +206,7 @@ function RevisionChart({ rows }: { rows: EvidenceRow[] }) {
 function ReportButton({ id }: { id: string }) {
   const download = useMutation({
     mutationFn: () => api.report(id),
-    onSuccess: (md) => {
-      const url = URL.createObjectURL(new Blob([md], { type: 'text/markdown' }))
-      const a = document.createElement('a')
-      a.href = url
-      a.download = `incident-${id}.md`
-      a.click()
-      URL.revokeObjectURL(url)
-    },
+    onSuccess: (md) => saveText(`incident-${id}.md`, md, 'text/markdown'),
   })
   return (
     <Button onClick={() => download.mutate()} disabled={download.isPending} title="Download the incident report as Markdown">

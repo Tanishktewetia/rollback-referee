@@ -64,4 +64,7 @@ test('an operator approves the rollback and the incident moves on @approves', as
   await page.getByRole('navigation', { name: 'Incident sections' }).getByRole('link', { name: 'Timeline' }).click()
   await expect(page.getByText('Traffic update sent')).toBeVisible()
   await expect(page.getByText('Traffic change applied')).toBeVisible()
+  // The decision is in the fleet-wide audit log too, under the operator who made it.
+  await page.goto('/audit?actor=e2e-operator')
+  await expect(page.getByRole('cell', { name: /Action approved/ }).first()).toBeVisible()
 })

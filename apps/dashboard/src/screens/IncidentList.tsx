@@ -5,7 +5,7 @@ import { Link, useSearchParams } from 'react-router'
 import { IncidentStateChip } from '../components/state'
 import { Badge, Button, ErrorNote, Skeleton, type Tone } from '../components/ui'
 import { cx } from '../lib/cx'
-import { useNow } from '../lib/hooks'
+import { useDebounced, useNow } from '../lib/hooks'
 import { api } from '../lib/api'
 import { ago, humanize, incidentDuration, utcDate } from '../lib/format'
 import type { IncidentState } from '../lib/types'
@@ -23,15 +23,6 @@ const FILTERS: { key: string; label: string; states: IncidentState[] }[] = [
 ]
 
 const severityTone: Record<string, Tone> = { critical: 'bad', error: 'bad', warning: 'warn' }
-
-function useDebounced<T>(value: T, ms: number): T {
-  const [v, setV] = useState(value)
-  useEffect(() => {
-    const id = window.setTimeout(() => setV(value), ms)
-    return () => window.clearTimeout(id)
-  }, [value, ms])
-  return v
-}
 
 export function IncidentListScreen() {
   const [params, setParams] = useSearchParams()

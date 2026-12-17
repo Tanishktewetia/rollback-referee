@@ -1,4 +1,6 @@
 import type {
+  AuditFilters,
+  AuditPage,
   DecisionResult,
   EvidenceRow,
   IncidentDetail,
@@ -52,6 +54,13 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return (type.includes('application/json') ? res.json() : res.text()) as Promise<T>
 }
 
+function auditQuery(filters: AuditFilters, cursor?: number | null): URLSearchParams {
+  const q = new URLSearchParams()
+  for (const [k, v] of Object.entries(filters)) if (v?.trim()) q.set(k, v.trim())
+  if (cursor) q.set('cursor', String(cursor))
+  return q
+}
+
 export const api = {
   me: () => request<Me>('/v1/me'),
   devSession: (email: string, role: 'viewer' | 'operator') =>
@@ -73,6 +82,10 @@ export const api = {
     return request<IncidentPage>(`/v1/incidents?${q}`)
   },
   overview: () => request<Overview>('/v1/overview'),
+  audit: (filters: AuditFilters, cursor?: number | null) =>
+    request<AuditPage>(`/v1/audit?${auditQuery(filters, cursor)}`),
+  auditTypes: () => request<string[]>('/v1/audit/types'),
+  auditCsv: (filters: AuditFilters) => request<string>(`/v1/audit.csv?${auditQuery(filters)}`),
   services: () => request<ServiceActivity[]>('/v1/services'),
   incident: (id: string) => request<IncidentDetail>(`/v1/incidents/${id}`),
   timeline: (id: string) => request<TimelineEvent[]>(`/v1/incidents/${id}/timeline`),

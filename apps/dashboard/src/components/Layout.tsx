@@ -1,5 +1,5 @@
 import { useIsFetching } from '@tanstack/react-query'
-import { Boxes, ChevronRight, LayoutDashboard, LogOut, Menu, RotateCcw, Siren, X } from 'lucide-react'
+import { Boxes, ChevronRight, ScrollText, LayoutDashboard, LogOut, Menu, RotateCcw, Siren, X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { ErrorBoundary } from './ErrorBoundary'
@@ -13,6 +13,7 @@ const NAV = [
   { to: '/overview', label: 'Overview', Icon: LayoutDashboard },
   { to: '/incidents', label: 'Incidents', Icon: Siren },
   { to: '/services', label: 'Services', Icon: Boxes },
+  { to: '/audit', label: 'Audit log', Icon: ScrollText },
 ]
 
 function Brand() {
