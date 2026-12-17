@@ -41,6 +41,16 @@ export function IncidentListScreen() {
   const now = useNow(15_000)
   const searchRef = useRef<HTMLInputElement>(null)
 
+  // The URL can change underneath the box: the sidebar link, Back, a link from the
+  // services page. Take its q then, or the box would show a search that isn't applied.
+  // A q we wrote ourselves equals the debounced q, so typing is never overwritten.
+  const urlQ = params.get('q') ?? ''
+  const [seenQ, setSeenQ] = useState(urlQ)
+  if (urlQ !== seenQ) {
+    setSeenQ(urlQ)
+    if (urlQ !== q) setText(urlQ)
+  }
+
   // Keep the URL in step, so a filtered view can be shared or bookmarked.
   useEffect(() => {
     setParams(

@@ -1,5 +1,6 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { Link } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../lib/api'
 import type { IncidentSummary } from '../lib/types'
@@ -56,5 +57,20 @@ describe('incident list', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Show all incidents' }))
     expect(await screen.findByText('resolved in 14m')).toBeInTheDocument()
     expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ state: [] }))
+  })
+  it('clears the box when the URL drops the search, e.g. from the sidebar link', async () => {
+    const list = vi.spyOn(api, 'incidents').mockResolvedValue({ items: [base], next_cursor: null })
+    renderWithProviders(
+      <>
+        <Link to="/">All incidents</Link>
+        <IncidentListScreen />
+      </>,
+    )
+    const box = screen.getByLabelText('Search incidents')
+    await userEvent.type(box, 'telemetry')
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ q: 'telemetry' })))
+    await userEvent.click(screen.getByRole('link', { name: 'All incidents' }))
+    await waitFor(() => expect(box).toHaveValue(''))
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith(expect.objectContaining({ q: '' })))
   })
 })
