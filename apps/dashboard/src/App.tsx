@@ -28,6 +28,7 @@ export default function App() {
         <Route path="overview" element={<OverviewScreen />} />
         <Route path="incidents" element={<IncidentListScreen />} />
         <Route path="incidents/:id" element={<IncidentDetailScreen tab="overview" />} />
+        <Route path="incidents/:id/trace" element={<IncidentDetailScreen tab="trace" />} />
         <Route path="incidents/:id/timeline" element={<IncidentDetailScreen tab="timeline" />} />
         <Route path="services" element={<ServicesScreen />} />
         <Route path="audit" element={<AuditLogScreen />} />

@@ -50,6 +50,13 @@ test('a blocked incident shows every reason and no approve button', async ({ pag
   await openIncident(page, 'Escalated')
   await expect(page.getByText('Rollback blocked by policy')).toBeVisible()
   await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0)
+  // The decision trace names the gates that blocked it, with what they measured.
+  await page.getByRole('navigation', { name: 'Incident sections' }).getByRole('link', { name: 'Decision trace' }).click()
+  await expect(page.getByText(/Stopped at policy gates: \d of 8 gates blocked the rollback/)).toBeVisible()
+  // The innermost match is the gate itself; the outer one is the whole policy stage.
+  const signal = page.getByRole('listitem').filter({ hasText: 'Revision signal' }).last()
+  await expect(signal.getByText('blocked', { exact: true })).toBeAttached()
+  await expect(signal.getByRole('row', { name: /Suspect vs previous/ })).toBeVisible()
 })
 
 // Changes the shared incident, so it runs in its own project after the read-only ones.
@@ -64,6 +71,11 @@ test('an operator approves the rollback and the incident moves on @approves', as
   await page.getByRole('navigation', { name: 'Incident sections' }).getByRole('link', { name: 'Timeline' }).click()
   await expect(page.getByText('Traffic update sent')).toBeVisible()
   await expect(page.getByText('Traffic change applied')).toBeVisible()
+  // The trace reads the same run as stages: decided, executed, now verifying.
+  await page.getByRole('navigation', { name: 'Incident sections' }).getByRole('link', { name: 'Decision trace' }).click()
+  await expect(page.getByText('Approved by e2e-operator@example.com')).toBeVisible()
+  await expect(page.getByText('Traffic moved on Cloud Run')).toBeVisible()
+  await expect(page.getByRole('link', { name: /Verification/ })).toBeVisible()
   // The decision is in the fleet-wide audit log too, under the operator who made it.
   await page.goto('/audit?actor=e2e-operator')
   await expect(page.getByRole('cell', { name: /Action approved/ }).first()).toBeVisible()

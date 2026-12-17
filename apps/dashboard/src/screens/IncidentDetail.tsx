@@ -3,6 +3,7 @@ import { ArrowLeft, Check, Copy, Download, RefreshCw } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, NavLink, useParams } from 'react-router'
 import { ApprovalPanel } from '../components/ApprovalPanel'
+import { DecisionTrace } from '../components/DecisionTrace'
 import { Diagnosis } from '../components/Diagnosis'
 import { ErrorRateChart } from '../components/ErrorRateChart'
 import { EvidenceProvider } from '../components/evidence'
@@ -16,11 +17,12 @@ import { saveText } from '../lib/download'
 import { useAuth } from '../lib/session'
 import { ago, humanize, incidentDuration, utcDate } from '../lib/format'
 import { useNow } from '../lib/hooks'
+import { buildTrace } from '../lib/trace'
 import type { EvidenceRow } from '../lib/types'
 
 const POLL_MS = 5_000
 
-export function IncidentDetailScreen({ tab }: { tab: 'overview' | 'timeline' }) {
+export function IncidentDetailScreen({ tab }: { tab: 'overview' | 'trace' | 'timeline' }) {
   const { id = '' } = useParams()
   const now = useNow(15_000)
   const detail = useQuery({
@@ -101,6 +103,7 @@ export function IncidentDetailScreen({ tab }: { tab: 'overview' | 'timeline' }) 
           <div className="flex flex-wrap items-center gap-2 border-b border-line">
             <nav aria-label="Incident sections" className="-mb-px flex gap-1">
               <TabLink to={`/incidents/${id}`} end>Overview</TabLink>
+              <TabLink to={`/incidents/${id}/trace`}>Decision trace</TabLink>
               <TabLink to={`/incidents/${id}/timeline`}>Timeline</TabLink>
             </nav>
             <div className="ml-auto flex gap-2 pb-2">
@@ -121,6 +124,18 @@ export function IncidentDetailScreen({ tab }: { tab: 'overview' | 'timeline' }) 
               <ApprovalPanel detail={d} evidence={rows} />
             </div>
           </div>
+        ) : tab === 'trace' ? (
+          <Card title="Decision trace">
+            {timeline.isError && <ErrorNote error={timeline.error} />}
+            {timeline.isPending && <Skeleton className="h-40 w-full" />}
+            {timeline.data && (
+              <DecisionTrace
+                stages={buildTrace(d, timeline.data, rows, now)}
+                openedAt={i.opened_at}
+                attempt={d.investigation?.attempt ?? 1}
+              />
+            )}
+          </Card>
         ) : (
           <Card title="Timeline">
             {timeline.isError && <ErrorNote error={timeline.error} />}
