@@ -68,6 +68,16 @@ resource "google_service_account_iam_member" "executor_acts_as_checkout" {
   member             = "serviceAccount:${google_service_account.executor.email}"
 }
 
+# Cloud Run checks that whoever updates a service can read its image, so a traffic-only
+# update fails with a 403 on artifactregistry.repositories.downloadArtifacts without this.
+# Bound on the one repository the watched service's images live in.
+resource "google_artifact_registry_repository_iam_member" "executor_reads_checkout_images" {
+  location   = google_artifact_registry_repository.images.location
+  repository = google_artifact_registry_repository.images.name
+  role       = "roles/artifactregistry.reader"
+  member     = "serviceAccount:${google_service_account.executor.email}"
+}
+
 # --- api: enqueue Cloud Tasks that carry the invoker's OIDC token
 resource "google_project_iam_member" "api_enqueue" {
   project = var.project_id

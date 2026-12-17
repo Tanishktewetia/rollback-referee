@@ -93,6 +93,14 @@ run "executor_is_the_only_identity_that_can_change_checkout" {
     condition     = google_project_iam_member.executor_read.role == "roles/run.viewer"
     error_message = "the executor's only project-level role must be run.viewer"
   }
+  assert {
+    condition     = google_artifact_registry_repository_iam_member.executor_reads_checkout_images.role == "roles/artifactregistry.reader"
+    error_message = "Cloud Run refuses a traffic update from a caller that cannot read the service's image"
+  }
+  assert {
+    condition     = google_artifact_registry_repository_iam_member.executor_reads_checkout_images.member == "serviceAccount:${google_service_account.executor.email}"
+    error_message = "the image read grant belongs to the executor"
+  }
 }
 
 run "worker_reads_telemetry_and_writes_nothing" {
