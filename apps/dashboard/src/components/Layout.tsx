@@ -1,9 +1,11 @@
 import { useIsFetching } from '@tanstack/react-query'
-import { Boxes, ChevronRight, ScrollText, Settings, LayoutDashboard, LogOut, Menu, RotateCcw, Siren, X } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { Boxes, ChevronRight, ScrollText, Search, Settings, LayoutDashboard, LogOut, Menu, RotateCcw, Siren, X } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { ErrorBoundary } from './ErrorBoundary'
 import { ApprovalBanner } from './ApprovalBanner'
+import { CommandPalette } from './CommandPalette'
+import { usePaletteShortcut } from '../lib/hooks'
 import { ThemeSwitch } from './ThemeSwitch'
 import { useAuth } from '../lib/session'
 import { Badge, Button } from './ui'
@@ -116,6 +118,12 @@ export function Layout() {
   const fetching = useIsFetching() > 0
   const { pathname } = useLocation()
   const drawer = useRef<HTMLDialogElement>(null)
+  const [palette, setPalette] = useState(false)
+  const openPalette = useCallback(() => {
+    drawer.current?.close()
+    setPalette(true)
+  }, [])
+  usePaletteShortcut(openPalette)
 
   // Close the mobile drawer whenever the route changes.
   useEffect(() => drawer.current?.close(), [pathname])
@@ -158,8 +166,19 @@ export function Layout() {
               <Menu className="size-5" aria-hidden />
             </Button>
             <Crumbs />
+            <button
+              type="button"
+              onClick={openPalette}
+              aria-keyshortcuts="Meta+K Control+K"
+              className="ml-auto inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-md border border-line bg-surface px-2.5 text-sm text-faint transition-colors hover:border-line-strong hover:text-fg"
+            >
+              <Search className="size-4" aria-hidden />
+              <span className="hidden md:inline">Search…</span>
+              <span className="sr-only md:hidden">Search</span>
+              <kbd className="hidden rounded border border-line px-1 font-mono text-[0.6875rem] md:inline">⌘K</kbd>
+            </button>
             <span
-              className="ml-auto flex items-center gap-2 text-xs text-faint"
+              className="flex items-center gap-2 text-xs text-faint"
               role="status"
               aria-label={fetching ? 'Refreshing' : 'Up to date'}
             >
@@ -175,6 +194,7 @@ export function Layout() {
           </div>
         </header>
         <ApprovalBanner />
+        <CommandPalette open={palette} onClose={() => setPalette(false)} />
         <main id="main" className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
           {/* keyed by path, so navigating away from a broken screen clears the error */}
           <ErrorBoundary key={pathname}>
