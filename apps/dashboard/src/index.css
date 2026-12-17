@@ -1,21 +1,26 @@
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/jetbrains-mono";
 @import "tailwindcss";
 
-/* One dark theme. Semantic tokens only: components never use raw palette colors for
-   meaning (ok / warn / bad / info), so the state language stays consistent. */
+/* Two themes over one set of semantic tokens. Components never use raw palette colors
+   for meaning (ok / warn / bad / info), so the state language reads the same in both.
+   Dark is the default; [data-theme="light"] on <html> swaps the values, not the names.
+   Every text color below clears 4.5:1 on canvas, surface and raised in its theme. */
 @theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, "SF Mono", Menlo, monospace;
 
   --color-canvas: #0b0d10;
   --color-surface: #12151a;
-  --color-raised: #181c22;
+  --color-raised: #1a1e25;
   --color-line: #262b33;
-  --color-line-strong: #353c47;
+  --color-line-strong: #363d48;
   --color-fg: #e6e8eb;
-  --color-muted: #9aa3ae;
-  --color-faint: #6b7480;
+  --color-muted: #a3acb7;
+  --color-faint: #808a96;
 
   --color-ok: #3fb950;
+  --color-on-ok: #04140a;
   --color-ok-bg: #12261a;
   --color-warn: #d29922;
   --color-warn-bg: #2a2110;
@@ -23,8 +28,48 @@
   --color-bad-bg: #2d1416;
   --color-info: #58a6ff;
   --color-info-bg: #0f2238;
-  --color-accent: #a371f7;
+  --color-accent: #b08cf9;
   --color-accent-bg: #231a36;
+
+  /* Series colors for charts, distinct in hue and lightness. */
+  --color-chart-1: #58a6ff;
+  --color-chart-2: #f0883e;
+  --color-chart-3: #b08cf9;
+  --color-chart-4: #3fb950;
+  --color-chart-5: #db61a2;
+
+  --shadow-pop: 0 12px 32px -8px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.04);
+}
+
+[data-theme="light"] {
+  --color-canvas: #f5f6f8;
+  --color-surface: #ffffff;
+  --color-raised: #eef0f3;
+  --color-line: #e1e4e9;
+  --color-line-strong: #c9ced6;
+  --color-fg: #0f1419;
+  --color-muted: #46505d;
+  --color-faint: #5d6774;
+
+  --color-ok: #17733a;
+  --color-on-ok: #ffffff;
+  --color-ok-bg: #dcf5e3;
+  --color-warn: #8a5a00;
+  --color-warn-bg: #fff4cc;
+  --color-bad: #c21f2b;
+  --color-bad-bg: #ffebe9;
+  --color-info: #0860c9;
+  --color-info-bg: #ddeeff;
+  --color-accent: #7444d0;
+  --color-accent-bg: #f3ecff;
+
+  --color-chart-1: #0860c9;
+  --color-chart-2: #c2570c;
+  --color-chart-3: #7444d0;
+  --color-chart-4: #17733a;
+  --color-chart-5: #b3266f;
+
+  --shadow-pop: 0 12px 32px -8px rgb(15 20 25 / 0.18), 0 0 0 1px rgb(15 20 25 / 0.06);
 }
 
 :root {
@@ -34,6 +79,10 @@
   font-family: var(--font-sans);
   font-feature-settings: "tnum" 1, "cv11" 1;
   -webkit-font-smoothing: antialiased;
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
 }
 
 body {

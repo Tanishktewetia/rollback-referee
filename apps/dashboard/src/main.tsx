@@ -5,7 +5,10 @@ import { BrowserRouter } from 'react-router'
 import App from './App.tsx'
 import { ApiError } from './lib/api'
 import { AuthProvider } from './lib/auth'
+import { initTheme } from './lib/theme'
 import './index.css'
+
+initTheme()
 
 const queryClient = new QueryClient({
   defaultOptions: {

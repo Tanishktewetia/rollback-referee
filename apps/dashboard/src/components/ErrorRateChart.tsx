@@ -1,7 +1,8 @@
 // Small SVG line chart: 5xx rate per minute, one line per revision. Points come straight
 // from revision_metrics evidence as [minute relative to the alert, requests, errors].
 
-const PALETTE = ['#58a6ff', '#f0883e', '#a371f7', '#3fb950', '#db61a2']
+// Theme tokens, so the chart follows light and dark (see index.css).
+const PALETTE = [1, 2, 3, 4, 5].map((n) => `var(--color-chart-${n})`)
 
 export interface Series {
   label: string
@@ -45,25 +46,25 @@ export function ErrorRateChart({
       <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={`${title}. ${summary}`}>
         {ticksY.map((t) => (
           <g key={t}>
-            <line x1={pad.l} x2={W - pad.r} y1={y(t)} y2={y(t)} stroke="#262b33" />
-            <text x={pad.l - 6} y={y(t) + 4} textAnchor="end" fontSize="11" fill="#6b7480">
+            <line x1={pad.l} x2={W - pad.r} y1={y(t)} y2={y(t)} stroke="var(--color-line)" />
+            <text x={pad.l - 6} y={y(t) + 4} textAnchor="end" fontSize="11" fill="var(--color-faint)">
               {t}%
             </text>
           </g>
         ))}
         {ticksX.map((t) => (
-          <text key={t} x={x(t)} y={H - 6} textAnchor="middle" fontSize="11" fill="#6b7480">
+          <text key={t} x={x(t)} y={H - 6} textAnchor="middle" fontSize="11" fill="var(--color-faint)">
             {Math.round(t)}m
           </text>
         ))}
         {minX < 0 && maxX > 0 && (
           <g>
-            <line x1={x(0)} x2={x(0)} y1={pad.t} y2={H - pad.b} stroke="#9aa3ae" strokeDasharray="3 3" />
-            <text x={x(0) + 4} y={pad.t + 10} fontSize="11" fill="#9aa3ae">alert</text>
+            <line x1={x(0)} x2={x(0)} y1={pad.t} y2={H - pad.b} stroke="var(--color-muted)" strokeDasharray="3 3" />
+            <text x={x(0) + 4} y={pad.t + 10} fontSize="11" fill="var(--color-muted)">alert</text>
           </g>
         )}
         {threshold !== undefined && threshold <= maxY && (
-          <line x1={pad.l} x2={W - pad.r} y1={y(threshold)} y2={y(threshold)} stroke="#d29922" strokeDasharray="4 3" />
+          <line x1={pad.l} x2={W - pad.r} y1={y(threshold)} y2={y(threshold)} stroke="var(--color-warn)" strokeDasharray="4 3" />
         )}
         {series.map((s, i) => (
           <polyline

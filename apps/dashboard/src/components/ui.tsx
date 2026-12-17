@@ -72,7 +72,7 @@ export function Card({
 type Variant = 'primary' | 'danger' | 'ghost' | 'default'
 
 const variantClasses: Record<Variant, string> = {
-  primary: 'bg-ok text-black hover:bg-ok/90 disabled:bg-ok/40',
+  primary: 'bg-ok text-on-ok hover:bg-ok/90 disabled:bg-ok/40',
   danger: 'bg-bad-bg text-bad ring-1 ring-inset ring-bad/40 hover:bg-bad/20',
   ghost: 'text-muted hover:bg-raised hover:text-fg',
   default: 'bg-raised text-fg ring-1 ring-inset ring-line-strong hover:bg-line',
