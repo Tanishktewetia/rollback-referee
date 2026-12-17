@@ -231,12 +231,21 @@ async def test_reads_detail_timeline_evidence_report_and_pages(
     assert d["investigation"]["policy"] == {"outcome": "eligible", "reasons": []}
     assert d["action"]["change"] == "checkout-00041-kel: 50% -> 100%, checkout-00042-vop: 50% -> 0%"
 
-    events = [
-        e["event_type"]
-        for e in (await api.get(f"/v1/incidents/{inc_a.id}/timeline", headers=h)).json()
-    ]
+    timeline = (await api.get(f"/v1/incidents/{inc_a.id}/timeline", headers=h)).json()
+    events = [e["event_type"] for e in timeline]
     assert events[0] == "incident_opened"
     assert events.index("policy_evaluated") < events.index("action_proposed")
+    # The audit row keeps what every gate measured, through a real JSONB write.
+    policy = next(e["details"] for e in timeline if e["event_type"] == "policy_evaluated")
+    assert [c["gate"] for c in policy["checks"]] == policy["passed"]
+    signal = {f["label"]: f for f in policy["checks"][3]["facts"]}
+    # The previous revision had no errors: an infinite ratio, stored as text.
+    assert signal["Suspect vs previous"] == {
+        "label": "Suspect vs previous",
+        "observed": "no errors before",
+        "required": "5x+",
+    }
+    assert signal["Suspect error rate"]["observed"] == "17.66%"
 
     inv_id = d["investigation"]["id"]
     rows = (await api.get(f"/v1/investigations/{inv_id}/evidence", headers=h)).json()

@@ -103,6 +103,7 @@ async def route_after_investigation(
             "outcome": result.outcome,
             "reasons": result.reasons,
             "passed": result.passed,
+            "checks": [c.to_json() for c in result.checks],
             "policy_version": result.policy_version,
         },
     )

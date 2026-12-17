@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -199,6 +200,40 @@ def test_each_gate_blocks(change: dict[str, Any], reason: str) -> None:
     assert r.outcome == "blocked"
     assert any(reason in x for x in r.reasons), r.reasons
     assert all(x.startswith("Blocked: ") for x in r.reasons)
+    # The checks carry the same verdict: every reason belongs to exactly one failed gate,
+    # and the gates that passed are the ones listed in ``passed``.
+    assert [c.gate for c in r.checks if c.ok] == r.passed
+    assert [p for c in r.checks for p in c.problems] == r.reasons
+    assert all(not c.ok for c in r.checks if c.problems)
+
+
+def test_every_gate_records_what_it_measured() -> None:
+    r = evaluate(inp())
+    assert [c.gate for c in r.checks] == r.passed and all(c.ok for c in r.checks)
+    assert all(c.facts for c in r.checks), [c.gate for c in r.checks if not c.facts]
+    signal = {f.label: (f.observed, f.required) for f in r.checks[3].facts}
+    assert signal["Suspect error rate"] == ("17.50%", None)
+    assert signal["Previous error rate"] == ("0.12%", "under 1.00%")
+    assert signal["Suspect vs previous"] == ("140.0x", "5x+")
+    assert signal["Suspect requests"] == ("800", "50+")
+    health = {f.label: f.observed for f in r.checks[4].facts}
+    assert health == {"Target revision": OLD, "Target requests": "800", "Target probe streak": "0"}
+
+
+def test_a_blocked_gate_names_the_number_that_failed() -> None:
+    r = evaluate(inp(features=features(stats=[_stat(NEW, 800, 6), _stat(OLD, 800, 4)])))
+    signal = next(c for c in r.checks if c.gate == "revision_signal")
+    assert not signal.ok
+    assert {f.label: f.observed for f in signal.facts}["Suspect vs previous"] == "1.5x"
+    assert signal.problems == [x for x in r.reasons if "is not 5x" in x]
+
+
+def test_checks_survive_strict_json_when_the_previous_revision_had_no_errors() -> None:
+    # The usual demo case: a ratio of infinity must not reach the audit row as Infinity.
+    r = evaluate(inp(features=features(stats=[_stat(NEW, 800, 140), _stat(OLD, 800, 0)])))
+    assert r.eligible
+    body = json.dumps([c.to_json() for c in r.checks], allow_nan=False)
+    assert '"observed": "no errors before"' in body
 
 
 def test_ratio_with_clean_previous_and_zero_errors_on_both_is_blocked() -> None:
