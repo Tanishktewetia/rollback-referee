@@ -205,3 +205,52 @@ export interface DecisionResult {
   actor: string
   decided_at: string
 }
+
+export interface PendingApproval {
+  incident_id: string
+  action_id: string
+  service: string
+  env: string
+  symptom: string
+  target_revision: string
+  expires_at: string
+}
+
+/** Incidents opened on one UTC day, by where they ended up. */
+export interface DayOutcomes {
+  day: string
+  resolved: number
+  escalated: number
+  active: number
+}
+
+export interface Overview {
+  generated_at: string
+  window_days: number
+  window_start: string
+  active: number
+  awaiting_approval: number
+  opened: number
+  resolved: number
+  escalated: number
+  rollbacks_applied: number
+  median_minutes_to_resolve: number | null
+  pending_approvals: PendingApproval[]
+  daily: DayOutcomes[]
+}
+
+export interface ServiceActivity {
+  id: string
+  name: string
+  env: string
+  project: string
+  region: string
+  owner: string
+  rollback_enabled: boolean
+  probe_configured: boolean
+  policy_version: string
+  active_incidents: number
+  incidents_in_window: number
+  rollbacks_in_window: number
+  last_incident_at: string | null
+}

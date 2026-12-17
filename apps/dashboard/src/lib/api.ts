@@ -5,6 +5,8 @@ import type {
   IncidentPage,
   IncidentState,
   Me,
+  Overview,
+  ServiceActivity,
   TimelineEvent,
 } from './types'
 
@@ -70,6 +72,8 @@ export const api = {
     q.set('limit', String(params.limit ?? 50))
     return request<IncidentPage>(`/v1/incidents?${q}`)
   },
+  overview: () => request<Overview>('/v1/overview'),
+  services: () => request<ServiceActivity[]>('/v1/services'),
   incident: (id: string) => request<IncidentDetail>(`/v1/incidents/${id}`),
   timeline: (id: string) => request<TimelineEvent[]>(`/v1/incidents/${id}/timeline`),
   evidence: (investigationId: string) =>

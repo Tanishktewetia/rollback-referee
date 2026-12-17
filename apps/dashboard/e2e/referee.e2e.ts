@@ -9,6 +9,8 @@ async function signIn(page: Page, role: 'operator' | 'viewer', email: string) {
   await page.getByLabel('Email').fill(email)
   await page.getByRole('radio', { name: role }).check()
   await page.getByRole('button', { name: /sign in/i }).click()
+  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible()
+  await page.goto('/incidents')
   await expect(page.getByRole('table')).toBeVisible()
 }
 

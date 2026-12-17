@@ -1,5 +1,5 @@
 import { useIsFetching } from '@tanstack/react-query'
-import { ChevronRight, LogOut, Menu, RotateCcw, Siren, X } from 'lucide-react'
+import { Boxes, ChevronRight, LayoutDashboard, LogOut, Menu, RotateCcw, Siren, X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { ErrorBoundary } from './ErrorBoundary'
@@ -9,7 +9,11 @@ import { Badge, Button } from './ui'
 import { cx } from '../lib/cx'
 
 // Sidebar entries. A page appears here only once it exists.
-const NAV = [{ to: '/incidents', label: 'Incidents', Icon: Siren }]
+const NAV = [
+  { to: '/overview', label: 'Overview', Icon: LayoutDashboard },
+  { to: '/incidents', label: 'Incidents', Icon: Siren },
+  { to: '/services', label: 'Services', Icon: Boxes },
+]
 
 function Brand() {
   return (

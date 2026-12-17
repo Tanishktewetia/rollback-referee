@@ -16,7 +16,7 @@ from sqlalchemy.exc import TimeoutError as PoolTimeout
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from rr_api.read_cache import ReadCache
-from rr_api.routes import actions, incidents, internal, session
+from rr_api.routes import actions, incidents, internal, overview, session
 from rr_api.sweep import sweep
 from rr_common.logging import configure_logging, get_logger
 from rr_common.settings import Settings, get_settings
@@ -177,6 +177,7 @@ def create_app(settings: Settings | None = None, clock: Clock | None = None) -> 
     app.add_exception_handler(OSError, os_error)
     app.include_router(internal.router)
     app.include_router(incidents.router)
+    app.include_router(overview.router)
     app.include_router(actions.router)
     app.include_router(session.router)
     if settings.auth_mode == "dev" and settings.app_env in ("local", "test"):

@@ -3,6 +3,8 @@ import { Layout } from './components/Layout'
 import { useAuth } from './lib/session'
 import { IncidentDetailScreen } from './screens/IncidentDetail'
 import { IncidentListScreen } from './screens/IncidentList'
+import { OverviewScreen } from './screens/Overview'
+import { ServicesScreen } from './screens/Services'
 import { SignInScreen } from './screens/SignIn'
 import { Skeleton } from './components/ui'
 
@@ -20,11 +22,13 @@ export default function App() {
   return (
     <Routes>
       <Route element={<Layout />}>
-        <Route index element={<Navigate to="/incidents" replace />} />
+        <Route index element={<Navigate to="/overview" replace />} />
+        <Route path="overview" element={<OverviewScreen />} />
         <Route path="incidents" element={<IncidentListScreen />} />
         <Route path="incidents/:id" element={<IncidentDetailScreen tab="overview" />} />
         <Route path="incidents/:id/timeline" element={<IncidentDetailScreen tab="timeline" />} />
-        <Route path="*" element={<Navigate to="/incidents" replace />} />
+        <Route path="services" element={<ServicesScreen />} />
+        <Route path="*" element={<Navigate to="/overview" replace />} />
       </Route>
     </Routes>
   )
