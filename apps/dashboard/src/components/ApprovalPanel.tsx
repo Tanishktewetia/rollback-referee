@@ -28,13 +28,17 @@ export function ApprovalPanel({ detail, evidence }: { detail: IncidentDetail; ev
     )
   }
 
-  const probes = evidence.find((e) => e.kind === 'probe_results' && e.revision === action.target_revision)
+  // Probes pinned to the target come first. Without a revision tag the prober hits the
+  // service URL, so its row has no revision: show that, labelled for what it is.
+  const probeRows = evidence.filter((e) => e.kind === 'probe_results')
+  const pinned = probeRows.find((e) => e.revision === action.target_revision)
+  const probes = pinned ?? probeRows.find((e) => e.revision === null)
   const after = detail.verification.at(-1)?.probe_results ?? []
   return (
     <Card title="Rollback" id="approval" actions={<ActionStateChip state={action.state} />}>
       <div className="space-y-5">
         <TrafficChange action={action} />
-        <TargetProbes action={action} row={probes} after={after} />
+        <TargetProbes action={action} row={probes} pinned={Boolean(pinned)} after={after} />
         <Criteria rp={rp} />
         {action.state === 'PROPOSED' ? (
           <Decide action={action} incidentId={detail.incident.id} />
@@ -116,10 +120,12 @@ function TrafficChange({ action }: { action: Action }) {
 function TargetProbes({
   action,
   row,
+  pinned,
   after,
 }: {
   action: Action
   row: EvidenceRow | undefined
+  pinned: boolean
   after: ProbeResult[]
 }) {
   const o = row?.observations as
@@ -128,14 +134,26 @@ function TargetProbes({
   return (
     <section aria-labelledby="probe-title">
       <h3 id="probe-title" className="mb-2 text-xs font-medium text-faint">
-        Probe history of the target <Mono>{action.target_revision}</Mono>
+        {row && !pinned ? (
+          'Probe history of the service URL'
+        ) : (
+          <>
+            Probe history of the target <Mono>{action.target_revision}</Mono>
+          </>
+        )}
       </h3>
+      {row && !pinned && (
+        <p className="mb-2 text-xs text-faint">
+          Probes are not pinned to a revision, so these runs went to whichever revision served
+          the request.
+        </p>
+      )}
       {o ? (
         <div className="space-y-1.5">
           <div
             className="flex h-2 overflow-hidden rounded bg-raised"
             role="img"
-            aria-label={`${o.passes} of ${o.runs} probes passed before the incident decision`}
+            aria-label={`${o.passes} of ${o.runs} probes passed before the decision`}
           >
             <div className="bg-ok" style={{ width: `${(o.passes / Math.max(o.runs, 1)) * 100}%` }} />
             <div className="bg-bad" style={{ width: `${((o.runs - o.passes) / Math.max(o.runs, 1)) * 100}%` }} />
@@ -148,7 +166,7 @@ function TargetProbes({
           {o.last_failure_detail && <p className="text-xs text-bad">Last failure: {o.last_failure_detail}</p>}
         </div>
       ) : (
-        <p className="text-sm text-warn">No probe results for the target.</p>
+        <p className="text-sm text-warn">No probe ran before the decision.</p>
       )}
       {after.length > 0 && (
         <div className="mt-3">

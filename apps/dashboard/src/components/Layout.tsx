@@ -95,12 +95,10 @@ function Crumbs() {
           {id && page ? <Link to={page.to} className="hover:text-fg">{page.label}</Link> : page?.label}
         </li>
         {id && (
-          <>
+          <li className="flex min-w-0 items-center gap-1.5 font-mono text-[0.8125rem] font-medium text-fg" aria-current="page">
             <ChevronRight className="size-3.5 shrink-0 text-faint" aria-hidden />
-            <li className="truncate font-mono text-[0.8125rem] font-medium text-fg" aria-current="page">
-              {id.slice(0, 8)}
-            </li>
-          </>
+            <span className="truncate">{id.slice(0, 8)}</span>
+          </li>
         )}
       </ol>
     </nav>

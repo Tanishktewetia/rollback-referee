@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Download, RefreshCw } from 'lucide-react'
-import { useMemo } from 'react'
+import { ArrowLeft, Check, Copy, Download, RefreshCw } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, NavLink, useParams } from 'react-router'
 import { ApprovalPanel } from '../components/ApprovalPanel'
 import { Diagnosis } from '../components/Diagnosis'
@@ -13,7 +13,7 @@ import { cx } from '../lib/cx'
 import { Verification } from '../components/Verification'
 import { ApiError, api } from '../lib/api'
 import { useAuth } from '../lib/session'
-import { ago, humanize, utcDate } from '../lib/format'
+import { ago, humanize, incidentDuration, utcDate } from '../lib/format'
 import { useNow } from '../lib/hooks'
 import type { EvidenceRow } from '../lib/types'
 
@@ -68,16 +68,17 @@ export function IncidentDetailScreen({ tab }: { tab: 'overview' | 'timeline' }) 
 
   const d = detail.data
   const i = d.incident
+  const duration = incidentDuration(i, now)
   return (
     <EvidenceProvider rows={rows}>
       <div className="space-y-5">
-        <BackLink />
         <header className="space-y-3">
           <div className="flex flex-wrap items-center gap-3">
             <IncidentStateChip state={i.state} />
-            <h1 className="text-xl font-semibold">
+            <h1 className="text-xl font-semibold tracking-tight">
               {d.service.name} · {humanize(i.symptom)}
             </h1>
+            <CopyId id={i.id} />
           </div>
           {i.summary && <p className="max-w-3xl text-sm text-muted">{i.summary}</p>}
           {i.escalation_reason && (
@@ -85,8 +86,9 @@ export function IncidentDetailScreen({ tab }: { tab: 'overview' | 'timeline' }) 
               Escalated: {i.escalation_reason}
             </p>
           )}
-          <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <dl className="grid grid-cols-2 gap-4 rounded-lg border border-line bg-surface px-4 py-3 sm:grid-cols-3 lg:grid-cols-5">
             <Stat label="Opened" value={utcDate(i.opened_at)} hint={ago(i.opened_at, now)} />
+            <Stat label="Duration" value={duration.text} hint={i.active ? undefined : duration.title} />
             <Stat label="Last change" value={ago(i.updated_at, now)} />
             <Stat label="Service" value={<Mono>{`${d.service.project}/${d.service.region}`}</Mono>} hint={d.service.env} />
             <Stat
@@ -128,6 +130,30 @@ export function IncidentDetailScreen({ tab }: { tab: 'overview' | 'timeline' }) 
         )}
       </div>
     </EvidenceProvider>
+  )
+}
+
+/** The short id is what people paste into chat; the button copies the full one. */
+function CopyId({ id }: { id: string }) {
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    if (!copied) return
+    const t = window.setTimeout(() => setCopied(false), 1500)
+    return () => window.clearTimeout(t)
+  }, [copied])
+  return (
+    <button
+      type="button"
+      onClick={() => void navigator.clipboard.writeText(id).then(() => setCopied(true))}
+      title="Copy the full incident id"
+      className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-md px-2 font-mono text-xs text-faint ring-1 ring-inset ring-line transition-colors hover:bg-raised hover:text-fg"
+    >
+      {id.slice(0, 8)}
+      {copied ? <Check className="size-3.5 text-ok" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
+      <span className="sr-only" aria-live="polite">
+        {copied ? 'Incident id copied' : 'Copy incident id'}
+      </span>
+    </button>
   )
 }
 

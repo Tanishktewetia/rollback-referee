@@ -75,4 +75,21 @@ describe('ApprovalPanel', () => {
     expect(screen.getByRole('button', { name: 'Reject' })).toBeDisabled()
     expect(screen.getByRole('timer')).toHaveTextContent('expired')
   })
+  it('falls back to probes of the service URL, and says they are not pinned', () => {
+    const unpinned = evidence.map((e) =>
+      e.kind === 'probe_results'
+        ? { ...e, revision: null, observations: { ...e.observations, runs: 8, passes: 7 } }
+        : e,
+    )
+    renderWithProviders(<ApprovalPanel detail={detail()} evidence={unpinned} />)
+    expect(screen.getByText('Probe history of the service URL')).toBeInTheDocument()
+    expect(screen.getByText(/not pinned to a revision/)).toBeInTheDocument()
+    expect(screen.getByText('7/8')).toBeInTheDocument()
+  })
+
+  it('says so when no probe ran at all', () => {
+    const none = evidence.filter((e) => e.kind !== 'probe_results')
+    renderWithProviders(<ApprovalPanel detail={detail()} evidence={none} />)
+    expect(screen.getByText('No probe ran before the decision.')).toBeInTheDocument()
+  })
 })

@@ -1,3 +1,5 @@
+import type { IncidentSummary } from './types'
+
 // Formatting helpers. Every time is shown in UTC with its relative age, because incident
 // timelines get compared against Cloud Monitoring, which speaks UTC.
 
@@ -62,4 +64,17 @@ export function span(ms: number): string {
   const h = Math.floor(m / 60)
   if (h < 48) return `${h}h ${String(m % 60).padStart(2, '0')}m`
   return `${Math.floor(h / 24)}d ${h % 24}h`
+}
+
+/** How long an incident took, or has been running so far, with the moment it ended. */
+export function incidentDuration(
+  i: Pick<IncidentSummary, 'opened_at' | 'updated_at' | 'resolved_at' | 'active'>,
+  now: number,
+): { text: string; title: string } {
+  const opened = new Date(i.opened_at).getTime()
+  if (i.resolved_at) {
+    return { text: `resolved in ${span(new Date(i.resolved_at).getTime() - opened)}`, title: utcDate(i.resolved_at) }
+  }
+  if (i.active) return { text: `open ${span(now - opened)}`, title: 'still active' }
+  return { text: `closed after ${span(new Date(i.updated_at).getTime() - opened)}`, title: utcDate(i.updated_at) }
 }

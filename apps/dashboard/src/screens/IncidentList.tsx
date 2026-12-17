@@ -7,8 +7,8 @@ import { Badge, Button, ErrorNote, Skeleton, type Tone } from '../components/ui'
 import { cx } from '../lib/cx'
 import { useNow } from '../lib/hooks'
 import { api } from '../lib/api'
-import { ago, humanize, span, utcDate } from '../lib/format'
-import type { IncidentState, IncidentSummary } from '../lib/types'
+import { ago, humanize, incidentDuration, utcDate } from '../lib/format'
+import type { IncidentState } from '../lib/types'
 
 const FILTERS: { key: string; label: string; states: IncidentState[] }[] = [
   {
@@ -23,16 +23,6 @@ const FILTERS: { key: string; label: string; states: IncidentState[] }[] = [
 ]
 
 const severityTone: Record<string, Tone> = { critical: 'bad', error: 'bad', warning: 'warn' }
-
-/** How long the incident took, or has been running so far. */
-function duration(i: IncidentSummary, now: number): { text: string; title: string } {
-  const opened = new Date(i.opened_at).getTime()
-  if (i.resolved_at) {
-    return { text: `resolved in ${span(new Date(i.resolved_at).getTime() - opened)}`, title: utcDate(i.resolved_at) }
-  }
-  if (i.active) return { text: `open ${span(now - opened)}`, title: 'still active' }
-  return { text: `closed after ${span(new Date(i.updated_at).getTime() - opened)}`, title: utcDate(i.updated_at) }
-}
 
 function useDebounced<T>(value: T, ms: number): T {
   const [v, setV] = useState(value)
@@ -192,7 +182,7 @@ export function IncidentListScreen() {
                 </tr>
               ))}
             {items.map((i) => {
-              const d = duration(i, now)
+              const d = incidentDuration(i, now)
               return (
                 <tr key={i.id} className="group relative transition-colors hover:bg-raised/60">
                   <td className="px-4 py-3 align-top">
