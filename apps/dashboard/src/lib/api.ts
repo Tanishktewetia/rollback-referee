@@ -57,9 +57,15 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ email, role }),
     }),
-  incidents: (params: { state?: IncidentState[]; cursor?: string | null; limit?: number }) => {
+  incidents: (params: {
+    state?: IncidentState[]
+    q?: string
+    cursor?: string | null
+    limit?: number
+  }) => {
     const q = new URLSearchParams()
     for (const s of params.state ?? []) q.append('state', s)
+    if (params.q?.trim()) q.set('q', params.q.trim())
     if (params.cursor) q.set('cursor', params.cursor)
     q.set('limit', String(params.limit ?? 50))
     return request<IncidentPage>(`/v1/incidents?${q}`)

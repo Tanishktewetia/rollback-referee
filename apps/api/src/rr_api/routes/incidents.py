@@ -1,6 +1,7 @@
 """Operator read routes, the evidence rows, the Markdown export, and reruns.
 
-GET  /v1/incidents                       viewer   cursor-paginated, filter by state/service/severity
+GET  /v1/incidents                       viewer   cursor-paginated; filter by state, service,
+                                                  severity, and text (q)
 GET  /v1/incidents/{id}                  viewer   state, latest report, policy, action, verification
 GET  /v1/incidents/{id}/timeline         viewer   audit events in order
 GET  /v1/incidents/{id}/report           viewer   Markdown export
@@ -17,7 +18,7 @@ from typing import Annotated, Any
 
 from fastapi import APIRouter, Header, HTTPException, Query, Response, status
 from pydantic import BaseModel, TypeAdapter
-from sqlalchemy import and_, bindparam, func, or_, select, update
+from sqlalchemy import ColumnElement, String, and_, bindparam, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from rr_api.auth import OperatorRole, ViewerSession
@@ -170,29 +171,49 @@ _TIMELINE = (
 # ------------------------------------------------------------------ list / detail
 
 
+def _matches(text: str) -> ColumnElement[bool]:
+    """Case-insensitive substring over what an operator searches for: the service, the
+    symptom, the alert summary, the escalation reason, or the start of the incident id.
+    LIKE wildcards in the text are matched literally."""
+    pattern = "%" + text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    return or_(
+        Service.name.ilike(pattern, escape="\\"),
+        Incident.symptom.ilike(pattern, escape="\\"),
+        Incident.summary.ilike(pattern, escape="\\"),
+        Incident.escalation_reason.ilike(pattern, escape="\\"),
+        Incident.id.cast(String).startswith(text.lower(), autoescape=True),
+    )
+
+
 @router.get("/incidents", response_model=IncidentPage)
 async def list_incidents(
     s: ViewerSession,
     state: Annotated[list[IncidentState] | None, Query()] = None,
     service: str | None = None,
     severity: str | None = None,
+    q: Annotated[str | None, Query(max_length=100)] = None,
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
     cursor: str | None = None,
 ) -> IncidentPage | Response:
-    read = ViewerRead(s, "page", limit, tuple(state or []), service, severity, cursor)
+    q = (q or "").strip() or None
+    read = ViewerRead(s, "page", limit, tuple(state or []), service, severity, q, cursor)
     if cached := read.hit():
         return cached
-    q = _PAGE
+    stmt = _PAGE
     if state:
-        q = q.where(Incident.state.in_(state))
+        stmt = stmt.where(Incident.state.in_(state))
     if service:
-        q = q.where(Service.name == service)
+        stmt = stmt.where(Service.name == service)
     if severity:
-        q = q.where(Incident.severity == severity)
+        stmt = stmt.where(Incident.severity == severity)
+    if q:
+        stmt = stmt.where(_matches(q))
     if cursor:
         at, id_ = _decode_cursor(cursor)
-        q = q.where(or_(Incident.opened_at < at, and_(Incident.opened_at == at, Incident.id < id_)))
-    rows = (await s.execute(q, {"page_size": limit + 1})).mappings().all()
+        stmt = stmt.where(
+            or_(Incident.opened_at < at, and_(Incident.opened_at == at, Incident.id < id_))
+        )
+    rows = (await s.execute(stmt, {"page_size": limit + 1})).mappings().all()
     items = [IncidentSummary.model_validate(row) for row in rows[:limit]]
     nxt = _encode_cursor(items[-1].opened_at, items[-1].id) if len(rows) > limit else None
     page = IncidentPage(items=items, next_cursor=nxt)

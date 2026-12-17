@@ -258,6 +258,30 @@ async def test_reads_detail_timeline_evidence_report_and_pages(
     assert (await api.get(f"/v1/investigations/{missing}/evidence", headers=h)).status_code == 404
 
 
+async def test_search_matches_text_and_id_and_treats_wildcards_literally(
+    api: httpx.AsyncClient, deps: WorkerDeps, clock: FakeClock
+) -> None:
+    regression = await investigate(deps, clock, "revision_regression_01", "a")
+    shared = await investigate(deps, clock, "shared_dependency_01", "b")
+    h = auth(deps, clock, "view-1")
+
+    async def ids(**params: str) -> set[str]:
+        r = await api.get("/v1/incidents", params=params, headers=h)
+        assert r.status_code == 200, r.text
+        return {i["id"] for i in r.json()["items"]}
+
+    both = {str(regression.id), str(shared.id)}
+    assert await ids(q="CHECKOUT") == both  # service name, any case
+    assert await ids(q=str(shared.id)[:8].upper()) == {str(shared.id)}  # id prefix
+    assert await ids(q=shared.escalation_reason[:20]) == {str(shared.id)}
+    assert await ids(q="5xx%spike") == set()  # % is a character, not a wildcard
+    assert await ids(q="5xx_spike") == both
+    assert await ids(q="   ") == both  # blank is no filter
+    assert await ids(q="5xx", state="AWAITING_APPROVAL") == {str(regression.id)}
+    too_long = await api.get("/v1/incidents", params={"q": "x" * 101}, headers=h)
+    assert too_long.status_code == 422
+
+
 async def test_rerun_needs_a_key_is_idempotent_and_runs(
     api: httpx.AsyncClient,
     deps: WorkerDeps,
