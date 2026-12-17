@@ -6,6 +6,7 @@ import { IncidentDetailScreen } from './screens/IncidentDetail'
 import { IncidentListScreen } from './screens/IncidentList'
 import { OverviewScreen } from './screens/Overview'
 import { ServicesScreen } from './screens/Services'
+import { SettingsScreen } from './screens/Settings'
 import { SignInScreen } from './screens/SignIn'
 import { Skeleton } from './components/ui'
 
@@ -30,6 +31,7 @@ export default function App() {
         <Route path="incidents/:id/timeline" element={<IncidentDetailScreen tab="timeline" />} />
         <Route path="services" element={<ServicesScreen />} />
         <Route path="audit" element={<AuditLogScreen />} />
+        <Route path="settings" element={<SettingsScreen />} />
         <Route path="*" element={<Navigate to="/overview" replace />} />
       </Route>
     </Routes>

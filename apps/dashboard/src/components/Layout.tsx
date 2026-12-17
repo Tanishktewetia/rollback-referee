@@ -1,8 +1,9 @@
 import { useIsFetching } from '@tanstack/react-query'
-import { Boxes, ChevronRight, ScrollText, LayoutDashboard, LogOut, Menu, RotateCcw, Siren, X } from 'lucide-react'
+import { Boxes, ChevronRight, ScrollText, Settings, LayoutDashboard, LogOut, Menu, RotateCcw, Siren, X } from 'lucide-react'
 import { useEffect, useRef } from 'react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
 import { ErrorBoundary } from './ErrorBoundary'
+import { ApprovalBanner } from './ApprovalBanner'
 import { ThemeSwitch } from './ThemeSwitch'
 import { useAuth } from '../lib/session'
 import { Badge, Button } from './ui'
@@ -14,6 +15,7 @@ const NAV = [
   { to: '/incidents', label: 'Incidents', Icon: Siren },
   { to: '/services', label: 'Services', Icon: Boxes },
   { to: '/audit', label: 'Audit log', Icon: ScrollText },
+  { to: '/settings', label: 'Settings', Icon: Settings },
 ]
 
 function Brand() {
@@ -172,6 +174,7 @@ export function Layout() {
             </span>
           </div>
         </header>
+        <ApprovalBanner />
         <main id="main" className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
           {/* keyed by path, so navigating away from a broken screen clears the error */}
           <ErrorBoundary key={pathname}>
