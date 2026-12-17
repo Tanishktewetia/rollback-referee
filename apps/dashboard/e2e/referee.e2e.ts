@@ -19,6 +19,21 @@ async function openIncident(page: Page, state: string) {
   await expect(page.getByRole('heading', { name: 'Decision' }).or(page.getByText('Rollback blocked by policy'))).toBeVisible()
 }
 
+test('the production build loads its own fonts without breaking the CSP', async ({ page }) => {
+  const violations: string[] = []
+  page.on('console', (m) => {
+    if (m.type() === 'error' && m.text().includes('Content Security Policy')) violations.push(m.text())
+  })
+  await page.goto('/')
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible()
+  const fonts = await page.evaluate(async () => {
+    await document.fonts.ready
+    return [...document.fonts].filter((f) => f.status === 'loaded').map((f) => f.family)
+  })
+  expect(fonts).toContain('Inter Variable')
+  expect(violations).toEqual([])
+})
+
 test('a viewer sees the proposal but cannot approve it', async ({ page }) => {
   await signIn(page, 'viewer', 'e2e-viewer@example.com')
   await openIncident(page, 'Awaiting approval')

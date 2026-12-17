@@ -144,7 +144,11 @@ function CopyId({ id }: { id: string }) {
   return (
     <button
       type="button"
-      onClick={() => void navigator.clipboard.writeText(id).then(() => setCopied(true))}
+      onClick={() =>
+        // Clipboard access can be refused (no secure context, or a browser policy);
+        // the short id stays visible to copy by hand.
+        void navigator.clipboard?.writeText(id).then(() => setCopied(true), () => undefined)
+      }
       title="Copy the full incident id"
       className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-md px-2 font-mono text-xs text-faint ring-1 ring-inset ring-line transition-colors hover:bg-raised hover:text-fg"
     >
